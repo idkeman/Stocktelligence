@@ -312,6 +312,7 @@
     const result = {
       overall: 'WAIT', buy: 'WAIT', sell: 'WAIT',
       buyMove: NaN, sellMove: NaN, buyThreshold: NaN, sellThreshold: NaN,
+      strongBuyThreshold: NaN, strongSellThreshold: NaN,
       dayLow: quote ? quote.low : NaN, dayHigh: quote ? quote.high : NaN,
       dayOpen: quote ? quote.dayOpen : NaN, samples: Math.min(spikes.length, plummets.length),
       reason: ''
@@ -340,14 +341,27 @@
     result.sellMove = (quote.high - quote.dayOpen) / quote.dayOpen * 100;
     result.buyThreshold = plummetAverage;
     result.sellThreshold = spikeAverage;
-    result.buy = result.buyMove <= result.buyThreshold ? 'BUY' : 'HOLD';
-    result.sell = result.sellMove >= result.sellThreshold ? 'SELL' : 'HOLD';
-    if (result.buy === 'BUY' && result.sell === 'SELL') {
+    // Strong signals require a move at least 1.5x the historical average move.
+    result.strongBuyThreshold = plummetAverage * 1.5;
+    result.strongSellThreshold = spikeAverage * 1.5;
+    result.buy = result.buyMove <= result.strongBuyThreshold ? 'STRONG BUY' :
+      (result.buyMove <= result.buyThreshold ? 'BUY' : 'HOLD');
+    result.sell = result.sellMove >= result.strongSellThreshold ? 'STRONG SELL' :
+      (result.sellMove >= result.sellThreshold ? 'SELL' : 'HOLD');
+    const buyActive = result.buy !== 'HOLD';
+    const sellActive = result.sell !== 'HOLD';
+    if (buyActive && sellActive) {
       result.overall = 'HOLD';
-      result.reason = 'Both historical move thresholds were reached today';
+      result.reason = 'Both buy-side and sell-side thresholds were reached; signal is conflicting';
+    } else if (result.buy === 'STRONG BUY') {
+      result.overall = 'STRONG BUY';
+      result.reason = 'Today’s low moved at least 1.5× the average historical plummet';
     } else if (result.buy === 'BUY') {
       result.overall = 'BUY';
       result.reason = 'Today’s low reached the average historical plummet';
+    } else if (result.sell === 'STRONG SELL') {
+      result.overall = 'STRONG SELL';
+      result.reason = 'Today’s high moved at least 1.5× the average historical spike';
     } else if (result.sell === 'SELL') {
       result.overall = 'SELL';
       result.reason = 'Today’s high reached the average historical spike';
@@ -530,6 +544,7 @@
       await getLongTermAnalysis(symbol, quote.price, Boolean(force));
     }));
     renderWatchlist();
+    renderFluctuationLeaders();
     renderLongTermPanel();
   }
 
@@ -588,6 +603,41 @@
           (tenYearRange && Number.isFinite(tenYearRange.spread) ? '10Y avg. range ' + currency(tenYearRange.spread) + ' / ' + signedPercent(tenYearRange.spreadPercent) : '10Y range loading') + '</small></td>' +
         '<td><button class="remove-stock" data-remove-symbol="' + escapeHtml(symbol) + '" aria-label="Remove ' + escapeHtml(symbol) + '" type="button">×</button></td></tr>';
     }).join('');
+  }
+
+  function getDailyFluctuationLeaders() {
+    return state.watchlist.map(function (symbol) {
+      const quote = state.quotes[symbol];
+      if (!quote || !Number.isFinite(quote.high) || !Number.isFinite(quote.low) ||
+          quote.high <= 0 || quote.low <= 0 || quote.high < quote.low) return null;
+      const spread = quote.high - quote.low;
+      const baseline = quote.dayOpen > 0 ? quote.dayOpen : quote.low;
+      return {
+        symbol: symbol, name: quote.name || COMPANY_NAMES[symbol] || symbol,
+        high: quote.high, low: quote.low, spread: spread,
+        spreadPercent: baseline > 0 ? spread / baseline * 100 : NaN,
+        price: quote.price
+      };
+    }).filter(Boolean).sort(function (a,b) { return b.spread - a.spread; }).slice(0,8);
+  }
+
+  function renderFluctuationLeaders() {
+    const root = $('#fluctuation-leaders');
+    if (!root) return;
+    const leaders = getDailyFluctuationLeaders();
+    if (!leaders.length) {
+      root.innerHTML = '<div class="empty-inline">Daily high/low data will appear as quotes load.</div>';
+      return;
+    }
+    root.innerHTML = '<div class="fluctuation-table"><div class="fluctuation-row fluctuation-header"><span>RANK / COMPANY</span><span>DAY LOW → HIGH</span><span>PRICE RANGE</span></div>' +
+      leaders.map(function (item,index) {
+        return '<button class="fluctuation-row" data-select-symbol="' + escapeHtml(item.symbol) + '" type="button">' +
+          '<span class="fluctuation-company"><b>' + (index + 1) + '</b><span><strong>' + escapeHtml(item.name) +
+          '</strong><small>' + escapeHtml(item.symbol) + '</small></span></span>' +
+          '<span class="fluctuation-prices">' + currency(item.low) + ' → ' + currency(item.high) + '</span>' +
+          '<span class="fluctuation-spread"><strong>' + currency(item.spread) + '</strong><small>' +
+          (Number.isFinite(item.spreadPercent) ? signedPercent(item.spreadPercent) : '—') + ' of open</small></span></button>';
+      }).join('') + '</div>';
   }
 
   function renderTickerStrip() {
@@ -657,6 +707,7 @@
       const selectedResult = results.find(function (result) { return result.symbol === state.selected && !result.error; });
       renderQuoteHeader();
       renderWatchlist();
+      renderFluctuationLeaders();
       renderSelectedActionSignal();
       renderLongTermPanel();
       renderTickerStrip();
@@ -1033,7 +1084,7 @@
       if (state.watchlist.length >= 15) state.watchlist.shift();
       state.watchlist.push(symbol); saveWatchlist();
     }
-    renderWatchlist(); renderTickerStrip(); loadSelectedInstrument(); refreshQuotes(); refreshSpikePatterns(); refreshLongTermHistory(false);
+    renderWatchlist(); renderFluctuationLeaders(); renderTickerStrip(); loadSelectedInstrument(); refreshQuotes(); refreshSpikePatterns(); refreshLongTermHistory(false);
     document.querySelectorAll('[data-nav]').forEach(function (item) {
       item.classList.toggle('active', item.dataset.nav === 'market');
     });
@@ -1061,7 +1112,7 @@
     } else if (state.selected === symbol) {
       state.selected = state.watchlist[0]; loadSelectedInstrument();
     }
-    renderWatchlist(); renderTickerStrip(); refreshQuotes();
+    renderWatchlist(); renderFluctuationLeaders(); renderTickerStrip(); refreshQuotes();
     showToast(symbol + ' removed from your watchlist.');
   }
 
