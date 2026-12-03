@@ -553,7 +553,7 @@
     const overall = $('#action-overall');
     if (!overall) return;
     overall.textContent = signal.overall;
-    overall.className = 'action-overall ' + signal.overall.toLowerCase();
+    overall.className = 'action-overall ' + signal.overall.toLowerCase().replaceAll(' ', '-');
     $('#action-buy').textContent = signal.buy;
     $('#action-sell').textContent = signal.sell;
     $('#action-buy-detail').textContent = Number.isFinite(signal.buyMove)
@@ -598,7 +598,7 @@
         '<td><div class="range-cell"><span>' + currency(quote.low) + '</span><span class="range-track"><i style="width:' + position.toFixed(1) + '%"></i></span><span>' + currency(quote.high) + '</span></div></td>' +
         '<td class="spike-watch-cell">' + (state.spikeCache[symbol] ? (state.spikeCache[symbol].unavailable ? 'Unavailable' : (summarizeSpikeSamples(state.spikeCache[symbol].samples).display || 'No pattern')) : 'Analyzing…') + '</td>' +
         '<td class="plummet-watch-cell">' + (state.spikeCache[symbol] ? (state.spikeCache[symbol].unavailable ? 'Unavailable' : (summarizeSpikeSamples(state.spikeCache[symbol].plummetSamples || []).display || 'No pattern')) : 'Analyzing…') + '</td>' +
-        '<td class="company-signal-cell"><span class="signal-pill ' + signal.overall.toLowerCase() + '">' + signal.overall + '</span><small>Buy: ' + signal.buy + ' · Sell: ' + signal.sell + '</small></td>' +
+        '<td class="company-signal-cell"><span class="signal-pill ' + signal.overall.toLowerCase().replaceAll(' ', '-') + '">' + signal.overall + '</span><small>Buy: ' + signal.buy + ' · Sell: ' + signal.sell + '</small></td>' +
         '<td class="longterm-watch-cell"><span class="signal-pill ' + longTerm.verdict.toLowerCase() + '">' + longTerm.verdict + '</span><small>' +
           (tenYearRange && Number.isFinite(tenYearRange.spread) ? '10Y avg. range ' + currency(tenYearRange.spread) + ' / ' + signedPercent(tenYearRange.spreadPercent) : '10Y range loading') + '</small></td>' +
         '<td><button class="remove-stock" data-remove-symbol="' + escapeHtml(symbol) + '" aria-label="Remove ' + escapeHtml(symbol) + '" type="button">×</button></td></tr>';
