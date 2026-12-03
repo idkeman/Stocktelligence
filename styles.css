@@ -57,3 +57,27 @@
 .company-signal-cell{min-width:130px}
 .company-signal-cell small{display:block;margin-top:5px;font-size:9px;color:var(--muted);white-space:nowrap}
 @media(max-width:720px){.action-signal-sides{grid-template-columns:1fr}.company-signal-cell{min-width:115px}}
+
+/* Multi-year price-history screen */
+.longterm-panel{margin-top:16px;padding:17px;border:1px solid var(--line);border-radius:12px;background:rgba(20,31,43,.72)}
+.longterm-heading,.longterm-result,.longterm-footer{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.longterm-heading h3{margin:4px 0 0;font-size:15px}
+.longterm-result{justify-content:flex-start;margin:15px 0 12px}
+.longterm-verdict{display:inline-flex;padding:7px 10px;border-radius:7px;background:#253342;color:#bdc9d5;font-size:10px;font-weight:850;letter-spacing:.06em}
+.longterm-verdict.positive,.signal-pill.positive{background:rgba(57,214,160,.14);color:#55dfad}
+.longterm-verdict.mixed,.signal-pill.mixed{background:rgba(241,185,110,.14);color:#f1c47f}
+.longterm-verdict.weak,.signal-pill.weak{background:rgba(255,114,125,.14);color:#ff929a}
+.longterm-verdict.wait,.signal-pill.wait{background:rgba(135,150,168,.13);color:#aab6c4}
+.longterm-result>span{font-size:11px;color:var(--muted);line-height:1.5}
+.longterm-comparisons{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.longterm-period{display:flex;flex-direction:column;gap:5px;padding:10px;border:1px solid #293947;border-radius:8px;background:#101b26;min-width:0}
+.longterm-period>span{font-size:8px;color:#8293a5;font-weight:800;letter-spacing:.07em}
+.longterm-period strong{font-size:13px;font-variant-numeric:tabular-nums}
+.longterm-period small{font-size:8px;color:#718397}
+.longterm-footer{justify-content:flex-start;flex-wrap:wrap;margin-top:11px;padding-top:10px;border-top:1px solid #263442}
+.longterm-footer span,.longterm-footer small{font-size:9px;color:var(--muted)}
+.longterm-footer strong{font-size:11px;color:#ff929a}
+.longterm-disclaimer{margin:11px 0 0;padding-top:9px;border-top:1px solid #263442;color:#718397;font-size:8px;line-height:1.55}
+.longterm-watch-cell{min-width:120px}
+.longterm-watch-cell small{display:block;margin-top:5px;font-size:9px;color:var(--muted);white-space:nowrap}
+@media(max-width:720px){.longterm-comparisons{grid-template-columns:repeat(2,minmax(0,1fr))}.longterm-period:last-child{grid-column:span 2}}
