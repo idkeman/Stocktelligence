@@ -220,6 +220,19 @@
     const meta = payload.meta || {};
     const bars = payload.bars || [];
     const lastBar = bars.length ? bars[bars.length - 1] : null;
+    const regularBars = bars.filter(isRegularBar).sort(function (a, b) { return a.timestamp - b.timestamp; });
+    const latestSessionKey = regularBars.length
+      ? getEtParts(regularBars[regularBars.length - 1].timestamp).dayKey : getEtParts(Date.now()).dayKey;
+    const sessionBars = regularBars.filter(function (bar) {
+      return getEtParts(bar.timestamp).dayKey === latestSessionKey;
+    });
+    const sessionOpen = sessionBars.length ? sessionBars[0].open : Number(meta.regularMarketOpen);
+    const sessionHigh = sessionBars.length
+      ? Math.max.apply(null, sessionBars.map(function (bar) { return bar.high; }))
+      : Number(meta.regularMarketDayHigh != null ? meta.regularMarketDayHigh : (lastBar ? lastBar.high : NaN));
+    const sessionLow = sessionBars.length
+      ? Math.min.apply(null, sessionBars.map(function (bar) { return bar.low; }))
+      : Number(meta.regularMarketDayLow != null ? meta.regularMarketDayLow : (lastBar ? lastBar.low : NaN));
     const rawPrice = meta.regularMarketPrice != null ? meta.regularMarketPrice : (lastBar ? lastBar.close : NaN);
     const price = Number(rawPrice);
     const previous = Number(meta.chartPreviousClose != null ? meta.chartPreviousClose :
@@ -231,8 +244,8 @@
       exchange: meta.fullExchangeName || meta.exchangeName || 'US MARKET',
       price: price, previous: previous, change: change,
       changePercent: previous ? change / previous * 100 : 0,
-      high: Number(meta.regularMarketDayHigh != null ? meta.regularMarketDayHigh : (lastBar ? lastBar.high : NaN)),
-      low: Number(meta.regularMarketDayLow != null ? meta.regularMarketDayLow : (lastBar ? lastBar.low : NaN)),
+      high: sessionHigh, low: sessionLow, dayOpen: sessionOpen,
+      sessionDate: latestSessionKey, sessionBars: sessionBars.length,
       volume: Number(meta.regularMarketVolume != null ? meta.regularMarketVolume : (lastBar ? lastBar.volume : NaN)),
       marketState: meta.marketState || '', currency: meta.currency || 'USD',
       updatedAt: Date.now()
@@ -264,6 +277,7 @@
       ['#metric-high', '#metric-low', '#metric-previous', '#metric-volume'].forEach(function (id) {
         $(id).textContent = '—';
       });
+      renderSelectedActionSignal();
       return;
     }
     $('#selected-price').textContent = currency(quote.price);
@@ -274,6 +288,7 @@
     $('#metric-low').textContent = currency(quote.low);
     $('#metric-previous').textContent = currency(quote.previous);
     $('#metric-volume').textContent = compactNumber(quote.volume);
+    renderSelectedActionSignal();
   }
 
   function formatMarketState(value) {
@@ -284,11 +299,90 @@
     return states[value] || 'Latest available price';
   }
 
+  // Compare today's session extremes against the historical average largest
+  // five-minute rise/drop. Both sides use the current session's opening price
+  // as a common baseline; this is a heuristic trigger, not a forecast.
+  function getCompanySignal(symbol) {
+    const quote = state.quotes[symbol];
+    const history = state.spikeCache[symbol];
+    const spikes = history && history.samples ? history.samples : [];
+    const plummets = history && history.plummetSamples ? history.plummetSamples : [];
+    const result = {
+      overall: 'WAIT', buy: 'WAIT', sell: 'WAIT',
+      buyMove: NaN, sellMove: NaN, buyThreshold: NaN, sellThreshold: NaN,
+      dayLow: quote ? quote.low : NaN, dayHigh: quote ? quote.high : NaN,
+      dayOpen: quote ? quote.dayOpen : NaN, samples: Math.min(spikes.length, plummets.length),
+      reason: ''
+    };
+    if (!quote || !Number.isFinite(quote.dayOpen) || quote.dayOpen <= 0 ||
+        !Number.isFinite(quote.low) || !Number.isFinite(quote.high)) {
+      result.reason = 'Waiting for today’s session range';
+      return result;
+    }
+    if (!history || history.unavailable) {
+      result.reason = 'Historical spike/plummet data unavailable';
+      return result;
+    }
+    if (spikes.length < 5 || plummets.length < 5) {
+      result.reason = 'Need at least 5 completed sessions for both patterns';
+      return result;
+    }
+    const spikeAverage = summarizeSpikeSamples(spikes).averageMove;
+    const plummetAverage = summarizeSpikeSamples(plummets).averageMove;
+    if (!Number.isFinite(spikeAverage) || !Number.isFinite(plummetAverage) ||
+        spikeAverage <= 0 || plummetAverage >= 0) {
+      result.reason = 'Historical averages are not usable';
+      return result;
+    }
+    result.buyMove = (quote.low - quote.dayOpen) / quote.dayOpen * 100;
+    result.sellMove = (quote.high - quote.dayOpen) / quote.dayOpen * 100;
+    result.buyThreshold = plummetAverage;
+    result.sellThreshold = spikeAverage;
+    result.buy = result.buyMove <= result.buyThreshold ? 'BUY' : 'HOLD';
+    result.sell = result.sellMove >= result.sellThreshold ? 'SELL' : 'HOLD';
+    if (result.buy === 'BUY' && result.sell === 'SELL') {
+      result.overall = 'HOLD';
+      result.reason = 'Both historical move thresholds were reached today';
+    } else if (result.buy === 'BUY') {
+      result.overall = 'BUY';
+      result.reason = 'Today’s low reached the average historical plummet';
+    } else if (result.sell === 'SELL') {
+      result.overall = 'SELL';
+      result.reason = 'Today’s high reached the average historical spike';
+    } else {
+      result.overall = 'HOLD';
+      result.reason = 'Neither historical move threshold has been reached';
+    }
+    return result;
+  }
+
+  function renderSelectedActionSignal() {
+    const signal = getCompanySignal(state.selected);
+    const overall = $('#action-overall');
+    if (!overall) return;
+    overall.textContent = signal.overall;
+    overall.className = 'action-overall ' + signal.overall.toLowerCase();
+    $('#action-buy').textContent = signal.buy;
+    $('#action-sell').textContent = signal.sell;
+    $('#action-buy-detail').textContent = Number.isFinite(signal.buyMove)
+      ? 'Today low ' + signedPercent(signal.buyMove) + ' · trigger ' + signedPercent(signal.buyThreshold)
+      : signal.reason;
+    $('#action-sell-detail').textContent = Number.isFinite(signal.sellMove)
+      ? 'Today high ' + signedPercent(signal.sellMove) + ' · trigger +' + signal.sellThreshold.toFixed(2) + '%'
+      : signal.reason;
+    $('#action-reason').textContent = signal.reason;
+    $('#action-samples').textContent = signal.samples
+      ? signal.samples + ' completed sessions per pattern' : 'Historical sample: —';
+    $('#action-session').textContent = signal.dayOpen > 0
+      ? 'Session open ' + currency(signal.dayOpen) + ' · low ' + currency(signal.dayLow) + ' · high ' + currency(signal.dayHigh)
+      : 'Waiting for session price range';
+  }
+
   function renderWatchlist() {
     $('#watchlist-count').textContent = String(state.watchlist.length);
     const body = $('#watchlist-body');
     if (!state.watchlist.length) {
-      body.innerHTML = '<tr><td colspan="7" class="table-empty">Your watchlist is empty. Search for a ticker above to add one.</td></tr>';
+      body.innerHTML = '<tr><td colspan="8" class="table-empty">Your watchlist is empty. Search for a ticker above to add one.</td></tr>';
       return;
     }
     body.innerHTML = state.watchlist.map(function (symbol) {
@@ -297,18 +391,20 @@
       if (!quote) {
         return '<tr class="' + (selected ? 'selected-row' : '') + '">' +
           '<td><button class="stock-select" data-select-symbol="' + escapeHtml(symbol) + '" type="button"><span class="stock-avatar">' + escapeHtml(symbol.slice(0, 1)) + '</span><span class="stock-name"><strong>' + escapeHtml(COMPANY_NAMES[symbol] || symbol) + '</strong><small>' + escapeHtml(symbol) + '</small></span></button></td>' +
-          '<td colspan="5" class="table-empty">' + (state.quoteErrors[symbol] ? 'Quote unavailable' : 'Loading…') + '</td>' +
+          '<td colspan="6" class="table-empty">' + (state.quoteErrors[symbol] ? 'Quote unavailable' : 'Loading…') + '</td>' +
           '<td><button class="remove-stock" data-remove-symbol="' + escapeHtml(symbol) + '" aria-label="Remove ' + escapeHtml(symbol) + '" type="button">×</button></td></tr>';
       }
       const className = quote.change > 0 ? 'change-up' : quote.change < 0 ? 'change-down' : '';
       const span = quote.high - quote.low;
       const position = span > 0 ? Math.max(0, Math.min(100, (quote.price - quote.low) / span * 100)) : 50;
+      const signal = getCompanySignal(symbol);
       return '<tr class="' + (selected ? 'selected-row' : '') + '">' +
         '<td><button class="stock-select" data-select-symbol="' + escapeHtml(symbol) + '" type="button"><span class="stock-avatar">' + escapeHtml(symbol.slice(0, 1)) + '</span><span class="stock-name"><strong>' + escapeHtml(quote.name) + '</strong><small>' + escapeHtml(symbol) + '</small></span></button></td>' +
         '<td>' + currency(quote.price) + '</td><td class="' + className + '">' + signedPercent(quote.changePercent) + '</td>' +
         '<td><div class="range-cell"><span>' + currency(quote.low) + '</span><span class="range-track"><i style="width:' + position.toFixed(1) + '%"></i></span><span>' + currency(quote.high) + '</span></div></td>' +
         '<td class="spike-watch-cell">' + (state.spikeCache[symbol] ? (state.spikeCache[symbol].unavailable ? 'Unavailable' : (summarizeSpikeSamples(state.spikeCache[symbol].samples).display || 'No pattern')) : 'Analyzing…') + '</td>' +
         '<td class="plummet-watch-cell">' + (state.spikeCache[symbol] ? (state.spikeCache[symbol].unavailable ? 'Unavailable' : (summarizeSpikeSamples(state.spikeCache[symbol].plummetSamples || []).display || 'No pattern')) : 'Analyzing…') + '</td>' +
+        '<td class="company-signal-cell"><span class="signal-pill ' + signal.overall.toLowerCase() + '">' + signal.overall + '</span><small>Buy: ' + signal.buy + ' · Sell: ' + signal.sell + '</small></td>' +
         '<td><button class="remove-stock" data-remove-symbol="' + escapeHtml(symbol) + '" aria-label="Remove ' + escapeHtml(symbol) + '" type="button">×</button></td></tr>';
     }).join('');
   }
@@ -380,6 +476,7 @@
       const selectedResult = results.find(function (result) { return result.symbol === state.selected && !result.error; });
       renderQuoteHeader();
       renderWatchlist();
+      renderSelectedActionSignal();
       renderTickerStrip();
       updateMarketClock(selectedResult ? selectedResult.meta : null);
       updateLastUpdated();
@@ -729,6 +826,7 @@
     const symbols = state.watchlist.slice();
     await Promise.all(symbols.map(function (symbol) { return getSpikeSamples(symbol); }));
     renderWatchlist();
+    renderSelectedActionSignal();
     if (state.selected && state.spikeCache[state.selected]) {
       state.spikeSamples = state.spikeCache[state.selected].samples;
       state.plummetSamples = state.spikeCache[state.selected].plummetSamples || [];
