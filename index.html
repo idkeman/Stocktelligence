@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0b1017">
+<meta name="description" content="Stocktelligence — live market tracking, interactive stock charts, and intraday spike-time research.">
+<title>Stocktelligence — Market Intelligence</title><link rel="preconnect" href="https://proxy.cors.dev"><link rel="stylesheet" href="./styles.css"><script src="./app.js" defer></script>
+</head>
+<body>
+<div class="app-shell">
+<aside class="sidebar">
+<a class="brand" href="#market-dashboard"><span class="brand-mark">S</span><span class="brand-copy"><strong>stocktelligence</strong><small>MARKET INTELLIGENCE</small></span></a>
+<div class="side-section-label">WORKSPACE</div>
+<nav class="side-nav" aria-label="Main navigation">
+<a class="nav-link active" href="#market-dashboard" data-nav="market"><span class="nav-icon">◫</span><span>Market overview</span></a>
+<a class="nav-link" href="#watchlist-panel" data-nav="watchlist"><span class="nav-icon">☆</span><span>My watchlist</span></a>
+<a class="nav-link" href="#spike-panel" data-nav="spikes"><span class="nav-icon">⌁</span><span>Spike patterns</span></a>
+</nav>
+<div class="sidebar-spacer"></div>
+<div class="sidebar-note"><span class="note-icon">✳</span><div><strong>Research, not predictions</strong><p>Patterns describe historical price action. They are not a guarantee of future movement.</p></div></div>
+<div class="sidebar-bottom"><span class="connection-dot" id="connection-dot"></span><span id="connection-label">Connecting to market data…</span></div>
+</aside>
+
+<main class="main-content" id="market-dashboard">
+<header class="topbar">
+<div class="mobile-brand"><span class="brand-mark">S</span><strong>stocktelligence</strong></div>
+<div class="breadcrumb"><span>Workspace</span><span class="breadcrumb-slash">/</span><strong>Market overview</strong></div>
+<div class="topbar-actions">
+<form class="search-wrap" id="search-form" autocomplete="off"><span class="search-icon">⌕</span><input id="stock-search" type="search" placeholder="Search company or ticker…" aria-label="Search stocks"><kbd>ENTER</kbd><div class="search-results" id="search-results" role="listbox" aria-label="Stock search results" hidden></div></form>
+<div class="live-pill"><span class="pulse-dot"></span><span>TRACKING</span></div><div class="clock-box"><span class="clock-label">NEW YORK</span><strong id="ny-clock">--:--:--</strong></div>
+</div>
+</header>
+
+<section class="page-heading">
+<div><div class="eyebrow">MARKET WORKSPACE <span class="eyebrow-line"></span><span id="market-date">--</span></div><h1>Market intelligence</h1><p class="subheading">Track price action, explore intraday behavior, and find when stocks have historically made their biggest moves.</p></div>
+<div class="market-status-card"><div class="status-top"><span class="status-indicator" id="market-status-dot"></span><span class="status-caption">US EQUITIES</span><span class="status-live" id="market-status">CHECKING</span></div><strong id="market-status-detail">NYSE core session · 9:30 AM–4:00 PM ET</strong><small>Regular trading hours · Eastern Time</small></div>
+</section>
+
+<section class="ticker-strip" aria-label="Watchlist market counters"><div class="strip-label">YOUR MARKET PULSE</div><div class="ticker-items" id="ticker-items"><div class="ticker-placeholder">Loading your watchlist…</div></div><div class="updated-label">UPDATED <strong id="last-updated">—</strong></div></section>
+
+<section class="dashboard-grid">
+<article class="panel chart-panel" aria-labelledby="chart-title">
+<div class="panel-header chart-header">
+<div><div class="panel-kicker">PRICE EXPLORER</div><div class="instrument-heading"><div class="company-avatar" id="selected-avatar">A</div><div><h2 id="chart-title">Apple Inc.</h2><div class="instrument-subtitle"><span id="selected-symbol">AAPL</span><span class="bullet-separator">•</span><span id="selected-exchange">NASDAQ</span></div></div></div></div>
+<div class="chart-controls" role="group" aria-label="Chart timeframe"><button class="range-button active" data-range="1d" type="button">1D</button><button class="range-button" data-range="5d" type="button">5D</button><button class="range-button" data-range="1mo" type="button">1M</button><button class="range-button" data-range="3mo" type="button">3M</button><button class="range-button" data-range="1y" type="button">1Y</button></div>
+</div>
+<div class="price-summary"><div class="current-price" id="selected-price">—</div><div class="price-change neutral" id="selected-change">Waiting for quote</div><div class="quote-context" id="quote-context">Latest available price</div></div>
+<div class="chart-wrap" id="chart-wrap"><canvas id="price-chart" aria-label="Selected stock price chart with market open markers"></canvas><div class="chart-loading" id="chart-loading"><span class="loader"></span><span>Loading price history…</span></div><div class="chart-tooltip" id="chart-tooltip" hidden></div></div>
+<div class="chart-legend"><span><i class="legend-line"></i> Price</span><span><i class="legend-open"></i> Market open <strong>9:30 AM ET</strong></span><span class="chart-source" id="chart-source">Historical intraday data</span></div>
+<div class="metric-grid">
+<div class="metric-card"><span>DAY HIGH</span><strong id="metric-high">—</strong><small>Today's high</small></div><div class="metric-card"><span>DAY LOW</span><strong id="metric-low">—</strong><small>Today's low</small></div><div class="metric-card"><span>PREVIOUS CLOSE</span><strong id="metric-previous">—</strong><small>Prior session</small></div><div class="metric-card"><span>VOLUME</span><strong id="metric-volume">—</strong><small>Shares traded</small></div>
+</div>
+</article>
+
+<aside class="panel spike-panel" id="spike-panel" aria-labelledby="spike-title">
+<div class="panel-header"><div><div class="panel-kicker">INTRADAY BEHAVIOR</div><h2 id="spike-title">Spike intelligence</h2></div><span class="analysis-tag">5-MINUTE</span></div>
+<p class="panel-description">The average time this stock recorded its strongest positive five-minute price move in each observed session.</p>
+<div class="spike-time-card"><div class="spike-card-top"><span>AVERAGE SPIKE TIME</span><span class="time-zone-tag">ET</span></div><div class="spike-time" id="spike-time">—<small id="spike-ampm"></small></div><div class="spike-subline" id="spike-subline">Analyzing recent sessions…</div><div class="spike-meter"><span id="spike-meter-fill"></span></div><div class="spike-meter-labels"><span>9:30 AM open</span><span>4:00 PM close</span></div></div>
+<div class="spike-stats"><div><span>AVERAGE 5-MIN MOVE</span><strong id="spike-average-move">—</strong></div><div><span>SESSIONS ANALYZED</span><strong id="spike-samples">—</strong></div></div>
+<div class="signal-heading"><strong>RECENT DAILY SPIKES</strong><span id="spike-confidence">—</span></div><div class="spike-list" id="spike-list"><div class="empty-inline">Waiting for historical intraday bars…</div></div>
+<div class="method-note"><span>ⓘ</span><p>Method: one largest positive 5-minute close-to-close move per trading day. Average time is calculated across the available sample; it is not a prediction.</p></div>
+</aside>
+</section>
+
+<section class="lower-grid">
+<article class="panel watchlist-panel" id="watchlist-panel"><div class="panel-header"><div><div class="panel-kicker">SAVED INSTRUMENTS</div><h2>My watchlist <span class="count-chip" id="watchlist-count">0</span></h2></div><button class="text-button" id="refresh-button" type="button"><span class="refresh-symbol">↻</span> Refresh quotes</button></div>
+<div class="table-wrap"><table><thead><tr><th>COMPANY / TICKER</th><th>LAST PRICE</th><th>CHANGE</th><th>DAY RANGE</th><th></th></tr></thead><tbody id="watchlist-body"><tr><td colspan="5" class="table-empty">Loading watchlist…</td></tr></tbody></table></div><div class="table-footnote"><span class="footnote-dot"></span>Select a company to inspect its price chart and spike pattern.</div></article>
+<article class="panel activity-panel"><div class="panel-header"><div><div class="panel-kicker">SESSION TIMING</div><h2>Market session guide</h2></div><span class="timezone-chip">US · ET</span></div>
+<div class="session-timeline">
+<div class="session-row"><span class="session-time">4:00 AM</span><div class="session-track"><i class="session-segment pre"></i></div><span class="session-name">Pre-market begins*</span></div>
+<div class="session-row active-session"><span class="session-time">9:30 AM</span><div class="session-track"><i class="session-segment regular"></i><b class="session-pin"></b></div><span class="session-name">Core market opens</span></div>
+<div class="session-row"><span class="session-time">4:00 PM</span><div class="session-track"><i class="session-segment post"></i></div><span class="session-name">Core market closes</span></div>
+<div class="session-row"><span class="session-time">8:00 PM</span><div class="session-track"><i class="session-segment after"></i></div><span class="session-name">After-hours ends*</span></div>
+</div><div class="session-footnote">*Extended-hours availability varies by broker and security. NYSE core trading is 9:30 AM–4:00 PM ET on trading days.</div></article>
+</section>
+
+<footer class="footer"><div><strong>STOCKTELLIGENCE</strong><span>Market research workspace</span></div><p>Market data may be delayed. Data is supplied by Yahoo Finance's chart endpoint through a public CORS relay and is not an exchange-authorized real-time feed. Not investment advice.</p><span id="footer-feed-status">Waiting for data feed</span></footer>
+</main>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body></html>
