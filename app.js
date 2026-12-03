@@ -525,6 +525,18 @@
       $('#spike-confidence').textContent = 'NO SAMPLE';
       $('#spike-list').innerHTML = '<div class="empty-inline">Try again during or after a trading session when intraday bars are available.</div>';
       $('#spike-meter-fill').style.width = '0%';
+      $('#plummet-time').innerHTML = plummetSummary.count
+        ? escapeHtml(plummetSummary.timeText) + '<small>' + plummetSummary.ampm + '</small>' : '—<small></small>';
+      $('#plummet-subline').textContent = plummetSummary.count
+        ? 'Average time of the strongest 5-minute drop' : 'No negative five-minute moves in the sample.';
+      $('#plummet-average-move').textContent = plummetSummary.count ? plummetSummary.averageMove.toFixed(2) + '%' : '—';
+      $('#plummet-samples').textContent = String(plummetSummary.count);
+      $('#plummet-confidence').textContent = plummetSummary.count >= 15 ? 'GOOD SAMPLE' : plummetSummary.count >= 8 ? 'MODERATE' : plummetSummary.count ? 'LIMITED SAMPLE' : 'NO SAMPLE';
+      $('#plummet-list').innerHTML = plummets.slice().reverse().slice(0, 8).map(function (sample) {
+        return '<div class="spike-row"><span class="spike-day">' + escapeHtml(formatEtDate(sample.timestamp, false)) +
+          '</span><span class="spike-detail"><time>' + escapeHtml(formatEtTime(sample.timestamp, false)) +
+          '</time><em class="plummet-move">' + sample.move.toFixed(2) + '%</em></span></div>';
+      }).join('') || '<div class="empty-inline">No qualifying daily drops found in the available sample.</div>';
       return;
     }
     const confidence = samples.length >= 15 ? 'GOOD SAMPLE' : samples.length >= 8 ? 'MODERATE' : 'LIMITED SAMPLE';
