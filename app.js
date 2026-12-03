@@ -649,6 +649,13 @@
       $('#spike-confidence').textContent = 'UNAVAILABLE';
       $('#spike-samples').textContent = '—';
       $('#spike-average-move').textContent = '—';
+      $('#plummet-time').innerHTML = '—<small></small>';
+      $('#plummet-subline').textContent = 'Could not calculate this pattern.';
+      $('#plummet-average-move').textContent = '—';
+      $('#plummet-samples').textContent = '—';
+      $('#plummet-confidence').textContent = 'UNAVAILABLE';
+      $('#plummet-list').innerHTML = '<div class="empty-inline">' + escapeHtml(entry.error) + '</div>';
+      renderTimingOutlook();
       return;
     }
     renderSpikeAnalysis();
@@ -667,6 +674,7 @@
 
   async function loadSelectedInstrument() {
     state.spikeSamples = [];
+    state.plummetSamples = [];
     renderQuoteHeader(); renderSpikeAnalysis();
     await Promise.all([loadChart(), loadSpikeAnalysis()]);
   }
