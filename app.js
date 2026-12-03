@@ -516,6 +516,45 @@
     };
   }
 
+
+  function formatMinuteOfDay(minuteOfDay) {
+    const rounded = Math.max(0, Math.min(1439, Math.round(minuteOfDay)));
+    const hour24 = Math.floor(rounded / 60);
+    const minute = rounded % 60;
+    return (hour24 % 12 || 12) + ':' + String(minute).padStart(2, '0') + (hour24 >= 12 ? ' PM' : ' AM');
+  }
+
+  function renderTimingOutlook() {
+    const now = getEtParts(Date.now());
+    const weekday = now.weekday !== 'Sat' && now.weekday !== 'Sun';
+    const coreSession = weekday && now.minuteOfDay >= 570 && now.minuteOfDay < 960;
+    [
+      { key: 'buy', samples: state.plummetSamples || [], target: '#buy-window', status: '#buy-status', count: '#buy-sample' },
+      { key: 'sell', samples: state.spikeSamples || [], target: '#sell-window', status: '#sell-status', count: '#sell-sample' }
+    ].forEach(function (item) {
+      const summary = summarizeSpikeSamples(item.samples);
+      const target = $(item.target), status = $(item.status), count = $(item.count);
+      if (summary.count < 5) {
+        target.textContent = 'Insufficient history';
+        target.className = 'outlook-window muted';
+        status.textContent = 'At least 5 completed sessions are needed.';
+        count.textContent = summary.count + ' / 5 minimum sessions';
+        return;
+      }
+      const start = Math.max(570, summary.minuteOfDay - 15);
+      const end = Math.min(955, summary.minuteOfDay + 15);
+      target.textContent = formatMinuteOfDay(start) + ' – ' + formatMinuteOfDay(end) + ' ET';
+      target.className = 'outlook-window ' + item.key;
+      count.textContent = summary.count + ' sessions · average move ' + signedPercent(summary.averageMove);
+      if (!weekday) status.textContent = 'Market closed today. Window applies to the next trading session.';
+      else if (!coreSession && now.minuteOfDay < 570) status.textContent = 'Pre-market. Estimated window begins at ' + formatMinuteOfDay(start) + '.';
+      else if (!coreSession) status.textContent = 'Core session ended. Reassess during the next trading session.';
+      else if (now.minuteOfDay < start) status.textContent = 'Estimated window opens in ' + (start - now.minuteOfDay) + ' minutes.';
+      else if (now.minuteOfDay <= end) status.textContent = item.key === 'buy' ? 'BUY WATCH WINDOW ACTIVE · historical drop-time window' : 'SELL WATCH WINDOW ACTIVE · historical rise-time window';
+      else status.textContent = 'Estimated window has passed for today.';
+    });
+  }
+
   function renderSpikeAnalysis() {
     const samples = state.spikeSamples;
     const plummets = state.plummetSamples || [];
@@ -541,6 +580,7 @@
           '</span><span class="spike-detail"><time>' + escapeHtml(formatEtTime(sample.timestamp, false)) +
           '</time><em class="plummet-move">' + sample.move.toFixed(2) + '%</em></span></div>';
       }).join('') || '<div class="empty-inline">No qualifying daily drops found in the available sample.</div>';
+      renderTimingOutlook();
       return;
     }
     const confidence = samples.length >= 15 ? 'GOOD SAMPLE' : samples.length >= 8 ? 'MODERATE' : 'LIMITED SAMPLE';
@@ -795,7 +835,8 @@
 
   function startClock() {
     updateMarketClock(null);
-    setInterval(function () { updateMarketClock(null); }, 1000);
+    renderTimingOutlook();
+    setInterval(function () { updateMarketClock(null); renderTimingOutlook(); }, 1000);
   }
 
   async function init() {
