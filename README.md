@@ -10,6 +10,7 @@ A static stock-market research dashboard for GitHub Pages.
 - Daily spike-time and plummet-time analysis, refreshed every five minutes while the page is visible.
 - Company/ticker search and a locally saved watchlist.
 - Average daily spike-time estimates for every ticker in the watchlist, plus a detailed view for the selected stock.
+- Buy-watch and sell-watch timing windows centered on the selected stock's average daily plummet and spike times. Each window spans 30 minutes and requires at least five completed sessions; the dashboard reports the sample count and current window status.
 
 ## Deploy
 
@@ -19,7 +20,7 @@ The site is plain HTML, CSS, and JavaScript. Enable GitHub Pages for the reposit
 
 Stock bars and quote metadata are requested from Yahoo Finance's chart endpoint through proxy.cors.dev so the static site can fetch the data from a browser. The Yahoo Finance endpoint is undocumented and the CORS relay is a third-party service; availability, rate limits, and response formats can change. Data may be delayed and is not represented as an exchange-authorized real-time feed. Do not use this page as an execution platform or as the sole basis for a trading decision.
 
-The spike analyzer requests one month of five-minute bars and refreshes its cached analysis every five minutes. For each available trading day, it identifies the session's largest positive five-minute close-to-close percentage move. It then averages the time-of-day of those daily moves. The sample count is shown in the dashboard. This is a descriptive historical statistic, not a forecast or a claim that the stock spikes at that time every day.
+The spike analyzer requests one month of five-minute bars and refreshes its cached analysis every five minutes. For each available trading day, it identifies the session's largest positive five-minute close-to-close percentage move. It then averages the time-of-day of those daily moves. The sample count is shown in the dashboard. This is a descriptive historical statistic, not a forecast or a claim that the stock spikes at that time every day. The buy/sell outlook uses a 30-minute window centered on the average plummet/spike time, requires at least five samples, and does not confirm a reversal or provide a price target. Treat it as a timing reference only.
 
 NYSE core trading hours are 9:30 a.m. to 4:00 p.m. Eastern Time on trading days. Actual market holidays and early closes are determined by the exchange calendar; this static dashboard does not independently calculate exchange holidays.
 
