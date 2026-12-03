@@ -24,7 +24,8 @@
     quotes: Object.create(null), quoteErrors: Object.create(null),
     chartBars: [], chartMeta: null, spikeSamples: [], plummetSamples: [],
     spikeCache: Object.create(null), spikePromises: Object.create(null), chartToken: 0, searchToken: 0,
-    searchTimer: null, refreshTimer: null, spikeRefreshTimer: null, toastTimer: null,
+    searchTimer: null, refreshTimer: null, chartRefreshTimer: null, spikeRefreshTimer: null, toastTimer: null,
+    quoteRefreshInFlight: false,
     lastUpdated: null, hoverIndex: null
   };
 
@@ -300,6 +301,8 @@
   }
 
   async function refreshQuotes() {
+    if (state.quoteRefreshInFlight || document.hidden) return;
+    state.quoteRefreshInFlight = true;
     const symbols = Array.from(new Set(state.watchlist.concat([state.selected])));
     const results = await Promise.all(symbols.map(async function (symbol) {
       try {
@@ -327,6 +330,7 @@
     if (state.quoteErrors[state.selected] && !connected) {
       $('#quote-context').textContent = 'Feed unavailable: ' + state.quoteErrors[state.selected];
     }
+    state.quoteRefreshInFlight = false;
   }
 
   async function loadChart() {
@@ -569,7 +573,7 @@
 
   async function getSpikeSamples(symbol) {
     const cached = state.spikeCache[symbol];
-    const cacheAge = cached && cached.unavailable ? 60 * 1000 : 15 * 60 * 1000;
+    const cacheAge = cached && cached.unavailable ? 60 * 1000 : 5 * 60 * 1000;
     if (cached && Date.now() - cached.time < cacheAge) return cached;
     if (state.spikePromises[symbol]) return state.spikePromises[symbol];
     state.spikePromises[symbol] = (async function () {
@@ -780,6 +784,13 @@
       });
     });
     window.addEventListener('resize', drawChart);
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) {
+        refreshQuotes();
+        loadChart();
+        refreshSpikePatterns();
+      }
+    });
   }
 
   function startClock() {
@@ -790,13 +801,16 @@
   async function init() {
     bindEvents(); startClock(); renderWatchlist(); renderTickerStrip();
     await Promise.all([refreshQuotes(), loadSelectedInstrument(), refreshSpikePatterns()]);
+    // Poll while the page is visible; pause in background tabs to avoid wasting requests.
     state.refreshTimer = setInterval(function () {
       refreshQuotes();
-      if (state.range === '1d') loadChart();
-    }, 60000);
+    }, 30000);
+    state.chartRefreshTimer = setInterval(function () {
+      if (!document.hidden) loadChart();
+    }, 30000);
     state.spikeRefreshTimer = setInterval(function () {
-      refreshSpikePatterns();
-    }, 15 * 60 * 1000);
+      if (!document.hidden) refreshSpikePatterns();
+    }, 5 * 60 * 1000);
   }
 
   document.addEventListener('DOMContentLoaded', init);
