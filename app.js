@@ -381,6 +381,31 @@
       };
     });
     const valid = comparisons.filter(function (item) { return Number.isFinite(item.change); });
+    const rangeComparisons = periods.map(function (years) {
+      const cutoff = now - years * 365.25 * 24 * 60 * 60 * 1000;
+      const sample = bars.filter(function (bar) {
+        return bar.timestamp >= cutoff && bar.timestamp <= now &&
+          Number.isFinite(bar.high) && Number.isFinite(bar.low) && bar.high > 0 && bar.low > 0;
+      });
+      if (!sample.length) return {
+        years: years, averageHigh: NaN, averageLow: NaN, spread: NaN,
+        spreadPercent: NaN, upsidePercent: NaN, downsidePercent: NaN,
+        upsideDollars: NaN, downsideDollars: NaN, months: 0
+      };
+      const averageHigh = sample.reduce(function (sum, bar) { return sum + bar.high; }, 0) / sample.length;
+      const averageLow = sample.reduce(function (sum, bar) { return sum + bar.low; }, 0) / sample.length;
+      const spread = averageHigh - averageLow;
+      const upsidePercent = (averageHigh / currentPrice - 1) * 100;
+      const downsidePercent = (averageLow / currentPrice - 1) * 100;
+      return {
+        years: years, averageHigh: averageHigh, averageLow: averageLow, spread: spread,
+        spreadPercent: averageLow > 0 ? spread / averageLow * 100 : NaN,
+        upsidePercent: upsidePercent, downsidePercent: downsidePercent,
+        upsideDollars: 1000 * upsidePercent / 100,
+        downsideDollars: 1000 * downsidePercent / 100,
+        months: sample.length
+      };
+    });
     const positive = valid.filter(function (item) { return item.change > 0; }).length;
     const fiveYear = comparisons.find(function (item) { return item.years === 5; });
     const tenYear = comparisons.find(function (item) { return item.years === 10; });
@@ -410,7 +435,7 @@
     });
     return {
       symbol: symbol, time: Date.now(), currentPrice: currentPrice,
-      comparisons: comparisons, positive: positive, available: valid.length,
+      comparisons: comparisons, rangeComparisons: rangeComparisons, positive: positive, available: valid.length,
       verdict: verdict, reason: reason, maxDrawdown: maxDrawdown,
       historyStart: ordered.length ? ordered[0].timestamp : null, bars: bars
     };
@@ -476,6 +501,25 @@
       ? signedPercent(assessment.maxDrawdown) : '—';
     $('#longterm-sample').textContent = assessment.available
       ? assessment.available + ' of 5 historical periods available' : 'Waiting for historical data';
+    const ranges = assessment.rangeComparisons || [];
+    $('#longterm-ranges').innerHTML = ranges.length
+      ? ranges.map(function (item) {
+          const validRange = Number.isFinite(item.averageHigh) && Number.isFinite(item.averageLow);
+          return '<div class="longterm-range-card"><div class="longterm-range-title"><strong>' + item.years + '-YEAR RANGE</strong><small>' +
+            (validRange ? item.months + ' monthly bars' : 'No data') + '</small></div>' +
+            '<div class="longterm-range-values"><span>Avg. low<strong>' + (validRange ? currency(item.averageLow) : '—') + '</strong></span>' +
+            '<span>Avg. high<strong>' + (validRange ? currency(item.averageHigh) : '—') + '</strong></span></div>' +
+            '<div class="longterm-range-spread"><span>Average high–low gap</span><strong>' +
+            (validRange ? currency(item.spread) + ' / ' + signedPercent(item.spreadPercent) : '—') + '</strong></div>' +
+            '<div class="longterm-range-outcomes"><span>At today’s price → avg. high<strong class="' +
+            (item.upsidePercent >= 0 ? 'range-up' : 'range-down') + '">' +
+            (validRange ? signedPercent(item.upsidePercent) : '—') + '</strong></span>' +
+            '<span>$1,000 example<strong class="' + (item.upsideDollars >= 0 ? 'range-up' : 'range-down') + '">' +
+            (validRange ? (item.upsideDollars >= 0 ? '+' : '−') + currency(Math.abs(item.upsideDollars)) : '—') + '</strong></span>' +
+            '<span>To avg. low<strong class="' + (item.downsidePercent >= 0 ? 'range-up' : 'range-down') + '">' +
+            (validRange ? signedPercent(item.downsidePercent) : '—') + '</strong></span></div></div>';
+        }).join('')
+      : '<div class="empty-inline">Average high/low ranges are loading…</div>';
   }
 
   async function refreshLongTermHistory(force) {
