@@ -5,6 +5,7 @@ A static stock-market research dashboard for GitHub Pages.
 ## Features
 
 - A saved watchlist with quote counters and price charts that automatically refresh every 30 seconds while the page is visible.
+- Market requests are queued with a three-request concurrency limit, a 20-second timeout, and retry/backoff handling for temporary provider failures.
 - Interactive price charts for 1D, 5D, 1M, 3M, and 1Y ranges.
 - Market-open markers on charts, using the first bar of each trading session (NYSE core open: 9:30 AM Eastern Time).
 - Daily spike-time and plummet-time analysis, refreshed every five minutes while the page is visible.
@@ -18,7 +19,7 @@ The site is plain HTML, CSS, and JavaScript. Enable GitHub Pages for the reposit
 
 ## Market data and limitations
 
-Stock bars and quote metadata are requested from Yahoo Finance's chart endpoint through proxy.cors.dev so the static site can fetch the data from a browser. The Yahoo Finance endpoint is undocumented and the CORS relay is a third-party service; availability, rate limits, and response formats can change. Data may be delayed and is not represented as an exchange-authorized real-time feed. Do not use this page as an execution platform or as the sole basis for a trading decision.
+Stock bars and quote metadata are requested from Yahoo Finance's chart endpoint through proxy.cors.dev so the static site can fetch the data from a browser. The Yahoo Finance endpoint is undocumented and the CORS relay is a third-party service; availability, rate limits, and response formats can change. The app surfaces relay/provider errors, limits concurrent requests, and retries temporary failures, but cannot guarantee provider uptime. Data may be delayed and is not represented as an exchange-authorized real-time feed. Do not use this page as an execution platform or as the sole basis for a trading decision.
 
 The spike analyzer requests one month of five-minute bars and refreshes its cached analysis every five minutes. For each available trading day, it identifies the session's largest positive five-minute close-to-close percentage move. It then averages the time-of-day of those daily moves. The sample count is shown in the dashboard. This is a descriptive historical statistic, not a forecast or a claim that the stock spikes at that time every day. The buy/sell outlook uses a 30-minute window centered on the average plummet/spike time, requires at least five samples, and does not confirm a reversal or provide a price target. Treat it as a timing reference only.
 
