@@ -27,7 +27,8 @@
     searchTimer: null, refreshTimer: null, chartRefreshTimer: null, spikeRefreshTimer: null, toastTimer: null,
     quoteRefreshInFlight: false,
     lastUpdated: null, hoverIndex: null,
-    newsCache: Object.create(null), newsPromises: Object.create(null), newsRefreshTimer: null, newsToken: 0
+    newsCache: Object.create(null), newsPromises: Object.create(null), newsRefreshTimer: null, newsToken: 0,
+    marketFluctuationLeaders: [], marketScanInFlight: false, marketScanUpdatedAt: 0, marketScanError: '', marketScanTimer: null
   };
 
   function validSymbol(symbol) { return /^[A-Z][A-Z0-9.-]{0,9}$/.test(symbol); }
@@ -691,28 +692,85 @@
     }).join('');
   }
 
+  // Build a broad US equity universe from multiple Yahoo Finance screeners.
+  // Yahoo caps each predefined screener response at 250 symbols; the combined
+  // scan is market-wide discovery, not a claim to cover every listed security.
+  async function loadMarketFluctuationLeaders(force) {
+    if (state.marketScanInFlight || document.hidden) return;
+    if (!force && state.marketScanUpdatedAt && Date.now() - state.marketScanUpdatedAt < 5 * 60 * 1000) {
+      renderFluctuationLeaders();
+      return;
+    }
+    state.marketScanInFlight = true;
+    state.marketScanError = '';
+    renderFluctuationLeaders();
+    const screeners = ['most_actives', 'small_cap_gainers', 'day_gainers', 'day_losers', 'aggressive_small_caps'];
+    try {
+      const responses = await Promise.all(screeners.map(async function (screenId) {
+        const url = API_ROOT + '/v1/finance/screener/predefined/saved?formatted=false&lang=en-US&region=US&scrIds=' +
+          encodeURIComponent(screenId) + '&count=250&corsDomain=finance.yahoo.com';
+        const payload = await fetchJson(url);
+        const result = payload && payload.finance && payload.finance.result && payload.finance.result[0];
+        return result && Array.isArray(result.quotes) ? result.quotes : [];
+      }));
+      const unique = Object.create(null);
+      responses.forEach(function (quotes) {
+        quotes.forEach(function (quote) {
+          const symbol = String(quote.symbol || '').toUpperCase();
+          const quoteType = String(quote.quoteType || 'EQUITY').toUpperCase();
+          const high = Number(quote.regularMarketDayHigh != null ? quote.regularMarketDayHigh : quote.dayHigh);
+          const low = Number(quote.regularMarketDayLow != null ? quote.regularMarketDayLow : quote.dayLow);
+          const baseline = Number(quote.regularMarketOpen != null ? quote.regularMarketOpen : quote.regularMarketPrice);
+          if (!validSymbol(symbol) || quoteType !== 'EQUITY' || !Number.isFinite(high) ||
+              !Number.isFinite(low) || high <= 0 || low <= 0 || high < low) return;
+          const spread = high - low;
+          const existing = unique[symbol];
+          if (!existing || spread > existing.spread) {
+            unique[symbol] = {
+              symbol: symbol,
+              name: quote.longName || quote.shortName || COMPANY_NAMES[symbol] || symbol,
+              high: high, low: low, spread: spread,
+              spreadPercent: baseline > 0 ? spread / baseline * 100 : NaN,
+              price: Number(quote.regularMarketPrice),
+              volume: Number(quote.regularMarketVolume)
+            };
+          }
+        });
+      });
+      state.marketFluctuationLeaders = Object.keys(unique).map(function (symbol) {
+        return unique[symbol];
+      }).sort(function (a, b) { return b.spread - a.spread; });
+      state.marketScanUpdatedAt = Date.now();
+      state.marketScanError = state.marketFluctuationLeaders.length ? '' :
+        'The market screener returned no usable daily high/low data.';
+    } catch (error) {
+      state.marketScanError = error.message || 'Market-wide scan failed.';
+    } finally {
+      state.marketScanInFlight = false;
+      renderFluctuationLeaders();
+    }
+  }
+
   function getDailyFluctuationLeaders() {
-    return state.watchlist.map(function (symbol) {
-      const quote = state.quotes[symbol];
-      if (!quote || !Number.isFinite(quote.high) || !Number.isFinite(quote.low) ||
-          quote.high <= 0 || quote.low <= 0 || quote.high < quote.low) return null;
-      const spread = quote.high - quote.low;
-      const baseline = quote.dayOpen > 0 ? quote.dayOpen : quote.low;
-      return {
-        symbol: symbol, name: quote.name || COMPANY_NAMES[symbol] || symbol,
-        high: quote.high, low: quote.low, spread: spread,
-        spreadPercent: baseline > 0 ? spread / baseline * 100 : NaN,
-        price: quote.price
-      };
-    }).filter(Boolean).sort(function (a,b) { return b.spread - a.spread; }).slice(0,8);
+    return state.marketFluctuationLeaders.slice(0, 8);
   }
 
   function renderFluctuationLeaders() {
     const root = $('#fluctuation-leaders');
+    const status = $('#fluctuation-status');
     if (!root) return;
+    if (status) {
+      if (state.marketScanInFlight) status.textContent = 'Scanning US market…';
+      else if (state.marketScanUpdatedAt) status.textContent = 'Updated ' + formatNewsAge(state.marketScanUpdatedAt);
+      else if (state.marketScanError) status.textContent = 'Scan unavailable';
+      else status.textContent = 'Awaiting market scan';
+    }
     const leaders = getDailyFluctuationLeaders();
     if (!leaders.length) {
-      root.innerHTML = '<div class="empty-inline">Daily high/low data will appear as quotes load.</div>';
+      root.innerHTML = '<div class="empty-inline">' +
+        (state.marketScanError ? 'Could not load market-wide movers: ' + escapeHtml(state.marketScanError) :
+          state.marketScanInFlight ? 'Discovering stocks across multiple market screeners…' : 'Market-wide daily high/low data will appear after the scan.') +
+        '</div>';
       return;
     }
     root.innerHTML = '<div class="fluctuation-table"><div class="fluctuation-row fluctuation-header"><span>RANK / COMPANY</span><span>DAY LOW → HIGH</span><span>PRICE RANGE</span></div>' +
@@ -1287,6 +1345,7 @@
       });
     });
     $('#company-news-refresh').addEventListener('click', function () { loadCompanyNews(true); });
+    $('#fluctuation-refresh').addEventListener('click', function () { loadMarketFluctuationLeaders(true); });
     $('#refresh-button').addEventListener('click', async function () {
       const button = $('#refresh-button');
       button.disabled = true; button.textContent = 'Refreshing…';
@@ -1324,6 +1383,7 @@
         refreshSpikePatterns();
         refreshLongTermHistory(false);
         loadCompanyNews(false);
+        loadMarketFluctuationLeaders(false);
       }
     });
   }
@@ -1336,7 +1396,7 @@
 
   async function init() {
     bindEvents(); startClock(); renderWatchlist(); renderTickerStrip();
-    await Promise.all([refreshQuotes(), loadSelectedInstrument(), refreshSpikePatterns()]);
+    await Promise.all([refreshQuotes(), loadSelectedInstrument(), refreshSpikePatterns(), loadMarketFluctuationLeaders(true)]);
     await refreshLongTermHistory(false);
     // Poll while the page is visible; pause in background tabs to avoid wasting requests.
     state.refreshTimer = setInterval(function () {
@@ -1353,6 +1413,9 @@
     }, 24 * 60 * 60 * 1000);
     state.newsRefreshTimer = setInterval(function () {
       if (!document.hidden) loadCompanyNews(true);
+    }, 5 * 60 * 1000);
+    state.marketScanTimer = setInterval(function () {
+      if (!document.hidden) loadMarketFluctuationLeaders(true);
     }, 5 * 60 * 1000);
   }
 
