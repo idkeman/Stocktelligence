@@ -100,3 +100,24 @@
 .longterm-range-outcomes strong{font-size:10px;font-variant-numeric:tabular-nums}
 .range-up{color:#55dfad!important}.range-down{color:#ff929a!important}
 @media(max-width:720px){.longterm-ranges{grid-template-columns:1fr}.longterm-range-heading{align-items:flex-start;flex-direction:column}}
+
+/* Strong signal states */
+.signal-pill.strong-buy,.action-overall.strong-buy{background:rgba(31,190,130,.23);color:#45efb0;border:1px solid rgba(69,239,176,.35)}
+.signal-pill.strong-sell,.action-overall.strong-sell{background:rgba(255,75,91,.23);color:#ff7883;border:1px solid rgba(255,120,131,.35)}
+/* Daily fluctuation leaderboard */
+.fluctuation-panel{grid-column:1/-1}
+.panel-subtitle{margin:5px 0 0;color:var(--muted);font-size:10px}
+.fluctuation-table{display:flex;flex-direction:column}
+.fluctuation-row{display:grid;grid-template-columns:minmax(160px,1.3fr) minmax(150px,1fr) minmax(120px,.7fr);gap:12px;align-items:center;width:100%;padding:11px 10px;border:0;border-bottom:1px solid #263442;background:transparent;color:inherit;text-align:left}
+button.fluctuation-row{cursor:pointer}
+button.fluctuation-row:hover{background:rgba(100,140,180,.09)}
+.fluctuation-header{padding-top:7px;padding-bottom:7px;color:var(--muted);font-size:8px;font-weight:800;letter-spacing:.07em}
+.fluctuation-company{display:flex;align-items:center;gap:10px;min-width:0}
+.fluctuation-company>b{display:grid;place-items:center;width:23px;height:23px;flex:0 0 23px;border-radius:6px;background:#1c2b39;color:#9eb0c1;font-size:9px}
+.fluctuation-company>span{display:flex;flex-direction:column;gap:3px;min-width:0}
+.fluctuation-company strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px}
+.fluctuation-company small,.fluctuation-spread small{font-size:8px;color:var(--muted)}
+.fluctuation-prices{font-size:10px;color:#b9c7d4;font-variant-numeric:tabular-nums}
+.fluctuation-spread{display:flex;flex-direction:column;gap:3px;align-items:flex-start}
+.fluctuation-spread strong{font-size:12px;color:#e9c17b;font-variant-numeric:tabular-nums}
+@media(max-width:600px){.fluctuation-row{grid-template-columns:minmax(100px,1fr) minmax(105px,1fr) minmax(80px,.7fr);gap:7px;padding:10px 5px}.fluctuation-prices{font-size:9px}.fluctuation-company strong{font-size:9px}}
