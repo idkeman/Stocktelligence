@@ -22,7 +22,7 @@
   const state = {
     selected: 'AAPL', range: '1d', watchlist: loadWatchlist(),
     quotes: Object.create(null), quoteErrors: Object.create(null),
-    chartBars: [], chartMeta: null, spikeSamples: [],
+    chartBars: [], chartMeta: null, spikeSamples: [], plummetSamples: [],
     spikeCache: Object.create(null), spikePromises: Object.create(null), chartToken: 0, searchToken: 0,
     searchTimer: null, refreshTimer: null, spikeRefreshTimer: null, toastTimer: null,
     lastUpdated: null, hoverIndex: null
@@ -236,7 +236,7 @@
       if (!quote) {
         return '<tr class="' + (selected ? 'selected-row' : '') + '">' +
           '<td><button class="stock-select" data-select-symbol="' + escapeHtml(symbol) + '" type="button"><span class="stock-avatar">' + escapeHtml(symbol.slice(0, 1)) + '</span><span class="stock-name"><strong>' + escapeHtml(COMPANY_NAMES[symbol] || symbol) + '</strong><small>' + escapeHtml(symbol) + '</small></span></button></td>' +
-          '<td colspan="4" class="table-empty">' + (state.quoteErrors[symbol] ? 'Quote unavailable' : 'Loading…') + '</td>' +
+          '<td colspan="5" class="table-empty">' + (state.quoteErrors[symbol] ? 'Quote unavailable' : 'Loading…') + '</td>' +
           '<td><button class="remove-stock" data-remove-symbol="' + escapeHtml(symbol) + '" aria-label="Remove ' + escapeHtml(symbol) + '" type="button">×</button></td></tr>';
       }
       const className = quote.change > 0 ? 'change-up' : quote.change < 0 ? 'change-down' : '';
@@ -247,6 +247,7 @@
         '<td>' + currency(quote.price) + '</td><td class="' + className + '">' + signedPercent(quote.changePercent) + '</td>' +
         '<td><div class="range-cell"><span>' + currency(quote.low) + '</span><span class="range-track"><i style="width:' + position.toFixed(1) + '%"></i></span><span>' + currency(quote.high) + '</span></div></td>' +
         '<td class="spike-watch-cell">' + (state.spikeCache[symbol] ? (state.spikeCache[symbol].unavailable ? 'Unavailable' : (summarizeSpikeSamples(state.spikeCache[symbol].samples).display || 'No pattern')) : 'Analyzing…') + '</td>' +
+        '<td class="plummet-watch-cell">' + (state.spikeCache[symbol] ? (state.spikeCache[symbol].unavailable ? 'Unavailable' : (summarizeSpikeSamples(state.spikeCache[symbol].plummetSamples || []).display || 'No pattern')) : 'Analyzing…') + '</td>' +
         '<td><button class="remove-stock" data-remove-symbol="' + escapeHtml(symbol) + '" aria-label="Remove ' + escapeHtml(symbol) + '" type="button">×</button></td></tr>';
     }).join('');
   }
@@ -459,7 +460,7 @@
     $('#chart-tooltip').hidden = false;
   }
 
-  function analyzeSpikes(bars) {
+  function analyzeSpikes(bars, direction) {
     const groups = new Map();
     const currentEt = getEtParts(Date.now());
     const currentSessionIncomplete = currentEt.minuteOfDay < 960;
@@ -481,9 +482,9 @@
         if (!previous.close || !current.close) continue;
         if (current.timestamp - previous.timestamp > 5 * 60 * 1000) continue;
         const move = (current.close - previous.close) / previous.close * 100;
-        if (!best || move > best.move) best = { move: move, timestamp: current.timestamp + 5 * 60 * 1000 };
+        if (!best || (direction === 'down' ? move < best.move : move > best.move)) best = { move: move, timestamp: current.timestamp + 5 * 60 * 1000 };
       }
-      if (best && best.move > 0) samples.push({ dayKey: dayKey, timestamp: best.timestamp, move: best.move });
+      if (best && (direction === 'down' ? best.move < 0 : best.move > 0)) samples.push({ dayKey: dayKey, timestamp: best.timestamp, move: best.move });
     });
     samples.sort(function (a, b) { return a.timestamp - b.timestamp; });
     return samples;
@@ -513,7 +514,9 @@
 
   function renderSpikeAnalysis() {
     const samples = state.spikeSamples;
+    const plummets = state.plummetSamples || [];
     const summary = summarizeSpikeSamples(samples);
+    const plummetSummary = summarizeSpikeSamples(plummets);
     if (!samples.length) {
       $('#spike-time').innerHTML = '—<small></small>';
       $('#spike-subline').textContent = 'No positive five-minute moves found in the available sample.';
@@ -537,6 +540,19 @@
         '</span><span class="spike-detail"><time>' + escapeHtml(formatEtTime(sample.timestamp, false)) +
         '</time><em>+' + sample.move.toFixed(2) + '%</em></span></div>';
     }).join('');
+    $('#plummet-time').innerHTML = plummetSummary.count
+      ? escapeHtml(plummetSummary.timeText) + '<small>' + plummetSummary.ampm + '</small>' : '—<small></small>';
+    $('#plummet-subline').textContent = plummetSummary.count
+      ? 'Average time of the strongest 5-minute drop' : 'No negative five-minute moves in the sample.';
+    $('#plummet-average-move').textContent = plummetSummary.count
+      ? plummetSummary.averageMove.toFixed(2) + '%' : '—';
+    $('#plummet-samples').textContent = String(plummetSummary.count);
+    $('#plummet-confidence').textContent = plummetSummary.count >= 15 ? 'GOOD SAMPLE' : plummetSummary.count >= 8 ? 'MODERATE' : plummetSummary.count ? 'LIMITED SAMPLE' : 'NO SAMPLE';
+    $('#plummet-list').innerHTML = plummets.slice().reverse().slice(0, 8).map(function (sample) {
+      return '<div class="spike-row"><span class="spike-day">' + escapeHtml(formatEtDate(sample.timestamp, false)) +
+        '</span><span class="spike-detail"><time>' + escapeHtml(formatEtTime(sample.timestamp, false)) +
+        '</time><em class="plummet-move">' + sample.move.toFixed(2) + '%</em></span></div>';
+    }).join('') || '<div class="empty-inline">No qualifying daily drops found in the available sample.</div>';
   }
 
   async function getSpikeSamples(symbol) {
@@ -547,11 +563,11 @@
     state.spikePromises[symbol] = (async function () {
       try {
         const payload = await getChart(symbol, '1mo', '5m');
-        const entry = { time: Date.now(), samples: analyzeSpikes(payload.bars), unavailable: false };
+        const entry = { time: Date.now(), samples: analyzeSpikes(payload.bars, 'up'), plummetSamples: analyzeSpikes(payload.bars, 'down'), unavailable: false };
         state.spikeCache[symbol] = entry;
         return entry;
       } catch (error) {
-        const entry = { time: Date.now(), samples: [], unavailable: true, error: error.message || 'Intraday history is unavailable.' };
+        const entry = { time: Date.now(), samples: [], plummetSamples: [], unavailable: true, error: error.message || 'Intraday history is unavailable.' };
         state.spikeCache[symbol] = entry;
         return entry;
       }
@@ -569,6 +585,7 @@
     const entry = await getSpikeSamples(symbol);
     if (state.selected !== symbol) return;
     state.spikeSamples = entry.samples;
+    state.plummetSamples = entry.plummetSamples || [];
     if (entry.unavailable) {
       $('#spike-time').innerHTML = '—<small></small>';
       $('#spike-subline').textContent = 'Could not calculate this pattern.';
@@ -587,6 +604,7 @@
     renderWatchlist();
     if (state.selected && state.spikeCache[state.selected]) {
       state.spikeSamples = state.spikeCache[state.selected].samples;
+      state.plummetSamples = state.spikeCache[state.selected].plummetSamples || [];
       if (!state.spikeCache[state.selected].unavailable) renderSpikeAnalysis();
     }
   }
