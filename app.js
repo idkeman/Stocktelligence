@@ -575,6 +575,8 @@
       const span = quote.high - quote.low;
       const position = span > 0 ? Math.max(0, Math.min(100, (quote.price - quote.low) / span * 100)) : 50;
       const signal = getCompanySignal(symbol);
+      const longTerm = getLongTermAssessment(symbol);
+      const tenYearRange = (longTerm.rangeComparisons || []).find(function (item) { return item.years === 10; });
       return '<tr class="' + (selected ? 'selected-row' : '') + '">' +
         '<td><button class="stock-select" data-select-symbol="' + escapeHtml(symbol) + '" type="button"><span class="stock-avatar">' + escapeHtml(symbol.slice(0, 1)) + '</span><span class="stock-name"><strong>' + escapeHtml(quote.name) + '</strong><small>' + escapeHtml(symbol) + '</small></span></button></td>' +
         '<td>' + currency(quote.price) + '</td><td class="' + className + '">' + signedPercent(quote.changePercent) + '</td>' +
@@ -582,7 +584,8 @@
         '<td class="spike-watch-cell">' + (state.spikeCache[symbol] ? (state.spikeCache[symbol].unavailable ? 'Unavailable' : (summarizeSpikeSamples(state.spikeCache[symbol].samples).display || 'No pattern')) : 'Analyzing…') + '</td>' +
         '<td class="plummet-watch-cell">' + (state.spikeCache[symbol] ? (state.spikeCache[symbol].unavailable ? 'Unavailable' : (summarizeSpikeSamples(state.spikeCache[symbol].plummetSamples || []).display || 'No pattern')) : 'Analyzing…') + '</td>' +
         '<td class="company-signal-cell"><span class="signal-pill ' + signal.overall.toLowerCase() + '">' + signal.overall + '</span><small>Buy: ' + signal.buy + ' · Sell: ' + signal.sell + '</small></td>' +
-        '<td class="longterm-watch-cell"><span class="signal-pill ' + getLongTermAssessment(symbol).verdict.toLowerCase() + '">' + getLongTermAssessment(symbol).verdict + '</span><small>10Y price history</small></td>' +
+        '<td class="longterm-watch-cell"><span class="signal-pill ' + longTerm.verdict.toLowerCase() + '">' + longTerm.verdict + '</span><small>' +
+          (tenYearRange && Number.isFinite(tenYearRange.spread) ? '10Y avg. range ' + currency(tenYearRange.spread) + ' / ' + signedPercent(tenYearRange.spreadPercent) : '10Y range loading') + '</small></td>' +
         '<td><button class="remove-stock" data-remove-symbol="' + escapeHtml(symbol) + '" aria-label="Remove ' + escapeHtml(symbol) + '" type="button">×</button></td></tr>';
     }).join('');
   }
