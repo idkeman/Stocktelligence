@@ -12,6 +12,7 @@ A static stock-market research dashboard for GitHub Pages.
 - Company/ticker search and a locally saved watchlist.
 - Average daily spike-time estimates for every ticker in the watchlist, plus a detailed view for the selected stock.
 - Per-company BUY / SELL / HOLD signals that compare the latest regular-session low/high against that company's average historical five-minute plummet/spike percentages. Both triggers reached produces a mixed HOLD; at least five completed sessions per pattern are required.
+- A long-term price-history screen for every watchlist company, comparing the latest price with monthly closing prices approximately 1, 2, 3, 5, and 10 years earlier. It reports each period's percentage return, an overall positive/mixed/weak/wait screen, and the maximum observed drawdown across the available history. Long-range data is cached for 24 hours and refreshed daily.
 - Buy-watch and sell-watch timing windows centered on the selected stock's average daily plummet and spike times. Each window spans 30 minutes and requires at least five completed sessions; the dashboard reports the sample count and current window status.
 
 ## Deploy
@@ -21,6 +22,8 @@ The site is plain HTML, CSS, and JavaScript. Enable GitHub Pages for the reposit
 ## Market data and limitations
 
 Stock bars and quote metadata are requested from Yahoo Finance's chart endpoint through proxy.cors.dev so the static site can fetch the data from a browser. The Yahoo Finance endpoint is undocumented and the CORS relay is a third-party service; availability, rate limits, and response formats can change. The app surfaces relay/provider errors, limits concurrent requests, and retries temporary failures, but cannot guarantee provider uptime. Data may be delayed and is not represented as an exchange-authorized real-time feed. Do not use this page as an execution platform or as the sole basis for a trading decision.
+
+The long-term screen requests up to ten years of monthly bars for each watchlist ticker. It compares the latest quote with the closest available monthly close near 1, 2, 3, 5, and 10 years earlier, and calculates the largest peak-to-trough drawdown in the available monthly series. Its positive/mixed/weak label is a simple historical price-performance screen, not a valuation model: it does not assess earnings, cash flow, debt, dividends, dilution, or valuation multiples. A strong historical return does not establish that a stock is currently undervalued or worth buying.
 
 The spike analyzer requests one month of five-minute bars and refreshes its cached analysis every five minutes. For each available trading day, it identifies the session's largest positive five-minute close-to-close percentage move. It then averages the time-of-day of those daily moves. The sample count is shown in the dashboard. This is a descriptive historical statistic, not a forecast or a claim that the stock spikes at that time every day. The buy/sell outlook uses a 30-minute window centered on the average plummet/spike time, requires at least five samples, and does not confirm a reversal or provide a price target. Treat it as a timing reference only.
 
