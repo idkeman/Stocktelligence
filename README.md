@@ -4,10 +4,10 @@ A static stock-market research dashboard for GitHub Pages.
 
 ## Features
 
-- A saved watchlist with quote counters that refresh every 60 seconds.
+- A saved watchlist with quote counters and price charts that automatically refresh every 30 seconds while the page is visible.
 - Interactive price charts for 1D, 5D, 1M, 3M, and 1Y ranges.
 - Market-open markers on charts, using the first bar of each trading session (NYSE core open: 9:30 AM Eastern Time).
-- Daily spike-time and plummet-time analysis based on each session's strongest positive and negative five-minute close-to-close moves.
+- Daily spike-time and plummet-time analysis, refreshed every five minutes while the page is visible.
 - Company/ticker search and a locally saved watchlist.
 - Average daily spike-time estimates for every ticker in the watchlist, plus a detailed view for the selected stock.
 
@@ -19,7 +19,7 @@ The site is plain HTML, CSS, and JavaScript. Enable GitHub Pages for the reposit
 
 Stock bars and quote metadata are requested from Yahoo Finance's chart endpoint through proxy.cors.dev so the static site can fetch the data from a browser. The Yahoo Finance endpoint is undocumented and the CORS relay is a third-party service; availability, rate limits, and response formats can change. Data may be delayed and is not represented as an exchange-authorized real-time feed. Do not use this page as an execution platform or as the sole basis for a trading decision.
 
-The spike analyzer requests one month of five-minute bars. For each available trading day, it identifies the session's largest positive five-minute close-to-close percentage move. It then averages the time-of-day of those daily moves. The sample count is shown in the dashboard. This is a descriptive historical statistic, not a forecast or a claim that the stock spikes at that time every day.
+The spike analyzer requests one month of five-minute bars and refreshes its cached analysis every five minutes. For each available trading day, it identifies the session's largest positive five-minute close-to-close percentage move. It then averages the time-of-day of those daily moves. The sample count is shown in the dashboard. This is a descriptive historical statistic, not a forecast or a claim that the stock spikes at that time every day.
 
 NYSE core trading hours are 9:30 a.m. to 4:00 p.m. Eastern Time on trading days. Actual market holidays and early closes are determined by the exchange calendar; this static dashboard does not independently calculate exchange holidays.
 
