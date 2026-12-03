@@ -16,3 +16,20 @@
 .spike-watch-cell{color:#a7d9c9;font-size:9px;font-variant-numeric:tabular-nums;white-space:nowrap}
 
 .plummet-watch-cell{color:#ff9299;font-size:9px;font-variant-numeric:tabular-nums;white-space:nowrap}.plummet-move{color:#ff9299!important}.plummet-time-card{margin-top:14px;padding:14px;border:1px solid rgba(255,122,131,.22);border-radius:12px;background:rgba(255,122,131,.035)}
+
+/* Historical buy/sell timing outlook */
+.timing-outlook{margin-top:15px;padding:14px;border:1px solid #2b3b4b;border-radius:11px;background:#0e1721}
+.outlook-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.outlook-heading h3{margin:0;font-size:14px;letter-spacing:-.2px}
+.outlook-intro{margin:9px 0 11px;color:#8b9bad;font-size:9px;line-height:1.55}
+.outlook-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.outlook-card{min-width:0;padding:11px;border:1px solid #2a3b49;border-radius:8px;background:#111d28}
+.buy-card{border-color:#38604f}.sell-card{border-color:#654047}
+.outlook-label{font-size:8px;font-weight:800;letter-spacing:.8px;color:#a4b6c5}
+.buy-card .outlook-label{color:#7ddab3}.sell-card .outlook-label{color:#ff9299}
+.outlook-window{display:block;margin-top:9px;font-size:14px;line-height:1.35;font-variant-numeric:tabular-nums}
+.outlook-window.buy{color:#7ee3bd}.outlook-window.sell{color:#ff9299}.outlook-window.muted{color:#a0adba;font-size:12px}
+.outlook-card p{min-height:38px;margin:7px 0;color:#c0ccd7;font-size:9px;line-height:1.5}
+.outlook-card small{color:#7d8fa2;font-size:8px;line-height:1.4}
+.outlook-disclaimer{margin:11px 0 0;padding-top:9px;border-top:1px solid #263442;color:#718397;font-size:8px;line-height:1.55}
+@media(max-width:420px){.outlook-grid{grid-template-columns:1fr}.outlook-card p{min-height:0}}
