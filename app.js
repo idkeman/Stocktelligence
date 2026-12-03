@@ -227,7 +227,7 @@
     $('#watchlist-count').textContent = String(state.watchlist.length);
     const body = $('#watchlist-body');
     if (!state.watchlist.length) {
-      body.innerHTML = '<tr><td colspan="5" class="table-empty">Your watchlist is empty. Search for a ticker above to add one.</td></tr>';
+      body.innerHTML = '<tr><td colspan="6" class="table-empty">Your watchlist is empty. Search for a ticker above to add one.</td></tr>';
       return;
     }
     body.innerHTML = state.watchlist.map(function (symbol) {
@@ -246,7 +246,7 @@
         '<td><button class="stock-select" data-select-symbol="' + escapeHtml(symbol) + '" type="button"><span class="stock-avatar">' + escapeHtml(symbol.slice(0, 1)) + '</span><span class="stock-name"><strong>' + escapeHtml(quote.name) + '</strong><small>' + escapeHtml(symbol) + '</small></span></button></td>' +
         '<td>' + currency(quote.price) + '</td><td class="' + className + '">' + signedPercent(quote.changePercent) + '</td>' +
         '<td><div class="range-cell"><span>' + currency(quote.low) + '</span><span class="range-track"><i style="width:' + position.toFixed(1) + '%"></i></span><span>' + currency(quote.high) + '</span></div></td>' +
-        '<td class="spike-watch-cell">' + (state.spikeCache[symbol] ? (summarizeSpikeSamples(state.spikeCache[symbol].samples).display || 'No pattern') : 'Analyzing…') + '</td>' +
+        '<td class="spike-watch-cell">' + (state.spikeCache[symbol] ? (state.spikeCache[symbol].unavailable ? 'Unavailable' : (summarizeSpikeSamples(state.spikeCache[symbol].samples).display || 'No pattern')) : 'Analyzing…') + '</td>' +
         '<td><button class="remove-stock" data-remove-symbol="' + escapeHtml(symbol) + '" aria-label="Remove ' + escapeHtml(symbol) + '" type="button">×</button></td></tr>';
     }).join('');
   }
