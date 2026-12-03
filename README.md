@@ -9,6 +9,7 @@ A static stock-market research dashboard for GitHub Pages.
 - Market-open markers on charts, using the first bar of each trading session (NYSE core open: 9:30 AM Eastern Time).
 - Daily spike-time analysis based on the strongest positive five-minute close-to-close move in each observed session.
 - Company/ticker search and a locally saved watchlist.
+- Average daily spike-time estimates for every ticker in the watchlist, plus a detailed view for the selected stock.
 
 ## Deploy
 
