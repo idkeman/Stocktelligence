@@ -23,7 +23,7 @@
     selected: 'AAPL', range: '1d', watchlist: loadWatchlist(),
     quotes: Object.create(null), quoteErrors: Object.create(null),
     chartBars: [], chartMeta: null, spikeSamples: [], plummetSamples: [],
-    spikeCache: Object.create(null), spikePromises: Object.create(null), chartToken: 0, searchToken: 0,
+    spikeCache: Object.create(null), spikePromises: Object.create(null), longTermCache: Object.create(null), longTermPromises: Object.create(null), chartToken: 0, searchToken: 0,
     searchTimer: null, refreshTimer: null, chartRefreshTimer: null, spikeRefreshTimer: null, toastTimer: null,
     quoteRefreshInFlight: false,
     lastUpdated: null, hoverIndex: null
@@ -278,6 +278,7 @@
         $(id).textContent = '—';
       });
       renderSelectedActionSignal();
+      renderLongTermPanel();
       return;
     }
     $('#selected-price').textContent = currency(quote.price);
@@ -289,6 +290,7 @@
     $('#metric-previous').textContent = currency(quote.previous);
     $('#metric-volume').textContent = compactNumber(quote.volume);
     renderSelectedActionSignal();
+    renderLongTermPanel();
   }
 
   function formatMarketState(value) {
@@ -356,6 +358,136 @@
     return result;
   }
 
+  // Long-range price context: compare the latest quote with monthly closes from prior years.
+  // This is price performance only; it does not measure valuation, earnings, debt, or business quality.
+  function analyzeLongTermHistory(symbol, bars, currentPrice) {
+    const periods = [1, 2, 3, 5, 10];
+    const now = Date.now();
+    const comparisons = periods.map(function (years) {
+      const target = now - years * 365.25 * 24 * 60 * 60 * 1000;
+      let closest = null;
+      let distance = Infinity;
+      bars.forEach(function (bar) {
+        const delta = Math.abs(bar.timestamp - target);
+        if (delta < distance) { distance = delta; closest = bar; }
+      });
+      if (!closest || distance > 55 * 24 * 60 * 60 * 1000 || !Number.isFinite(closest.close) || closest.close <= 0) {
+        return { years: years, price: NaN, change: NaN, date: null };
+      }
+      return {
+        years: years, price: closest.close,
+        change: (currentPrice / closest.close - 1) * 100,
+        date: closest.timestamp
+      };
+    });
+    const valid = comparisons.filter(function (item) { return Number.isFinite(item.change); });
+    const positive = valid.filter(function (item) { return item.change > 0; }).length;
+    const fiveYear = comparisons.find(function (item) { return item.years === 5; });
+    const tenYear = comparisons.find(function (item) { return item.years === 10; });
+    let verdict = 'MIXED';
+    let reason = 'Long-term price history is mixed or incomplete.';
+    if (valid.length < 3) {
+      verdict = 'WAIT';
+      reason = 'Not enough historical price points to assess this company.';
+    } else if (positive >= 4 && Number.isFinite(fiveYear.change) && fiveYear.change > 0 &&
+        Number.isFinite(tenYear.change) && tenYear.change > 0) {
+      verdict = 'POSITIVE';
+      reason = 'Most measured periods are positive, including the 5- and 10-year comparisons.';
+    } else if (positive >= 3) {
+      verdict = 'MIXED';
+      reason = 'More measured periods are positive than negative, but the long-term trend is not consistently strong.';
+    } else {
+      verdict = 'WEAK';
+      reason = 'Most measured periods are flat or negative versus today’s price.';
+    }
+    const ordered = bars.filter(function (bar) { return Number.isFinite(bar.close) && bar.close > 0; })
+      .sort(function (a, b) { return a.timestamp - b.timestamp; });
+    let peak = 0;
+    let maxDrawdown = 0;
+    ordered.forEach(function (bar) {
+      peak = Math.max(peak, bar.close);
+      if (peak > 0) maxDrawdown = Math.min(maxDrawdown, (bar.close / peak - 1) * 100);
+    });
+    return {
+      symbol: symbol, time: Date.now(), currentPrice: currentPrice,
+      comparisons: comparisons, positive: positive, available: valid.length,
+      verdict: verdict, reason: reason, maxDrawdown: maxDrawdown,
+      historyStart: ordered.length ? ordered[0].timestamp : null
+    };
+  }
+
+  async function getLongTermAnalysis(symbol, currentPrice, force) {
+    const cached = state.longTermCache[symbol];
+    if (!force && cached && Date.now() - cached.time < 24 * 60 * 60 * 1000 &&
+        Math.abs(cached.currentPrice - currentPrice) / currentPrice < 0.03) return cached;
+    if (state.longTermPromises[symbol]) return state.longTermPromises[symbol];
+    state.longTermPromises[symbol] = (async function () {
+      try {
+        const payload = await getChart(symbol, '10y', '1mo');
+        const result = analyzeLongTermHistory(symbol, payload.bars || [], currentPrice);
+        state.longTermCache[symbol] = result;
+        return result;
+      } catch (error) {
+        const result = {
+          symbol: symbol, time: Date.now(), currentPrice: currentPrice,
+          comparisons: [], positive: 0, available: 0, verdict: 'WAIT',
+          reason: error.message || 'Long-term price history is unavailable.',
+          maxDrawdown: NaN, unavailable: true
+        };
+        state.longTermCache[symbol] = result;
+        return result;
+      }
+    })();
+    const result = await state.longTermPromises[symbol];
+    delete state.longTermPromises[symbol];
+    return result;
+  }
+
+  function getLongTermAssessment(symbol) {
+    const quote = state.quotes[symbol];
+    const cached = state.longTermCache[symbol];
+    if (!quote || !Number.isFinite(quote.price)) {
+      return { verdict: 'WAIT', reason: 'Waiting for the latest price.', comparisons: [] };
+    }
+    if (!cached || cached.currentPrice !== quote.price) {
+      return cached ? Object.assign({}, cached, { currentPrice: quote.price }) :
+        { verdict: 'WAIT', reason: 'Loading up to 10 years of monthly price history.', comparisons: [] };
+    }
+    return cached;
+  }
+
+  function renderLongTermPanel() {
+    const assessment = getLongTermAssessment(state.selected);
+    const verdict = $('#longterm-verdict');
+    if (!verdict) return;
+    verdict.textContent = assessment.verdict;
+    verdict.className = 'longterm-verdict ' + assessment.verdict.toLowerCase();
+    $('#longterm-reason').textContent = assessment.reason;
+    const comparisons = assessment.comparisons || [];
+    $('#longterm-comparisons').innerHTML = comparisons.length
+      ? comparisons.map(function (item) {
+          return '<div class="longterm-period"><span>' + item.years + 'Y</span><strong>' +
+            (Number.isFinite(item.change) ? signedPercent(item.change) : '—') + '</strong><small>' +
+            (Number.isFinite(item.price) ? currency(item.price) + ' then' : 'No data') + '</small></div>';
+        }).join('')
+      : '<div class="empty-inline">Historical comparison is loading…</div>';
+    $('#longterm-drawdown').textContent = Number.isFinite(assessment.maxDrawdown)
+      ? signedPercent(assessment.maxDrawdown) : '—';
+    $('#longterm-sample').textContent = assessment.available
+      ? assessment.available + ' of 5 historical periods available' : 'Waiting for historical data';
+  }
+
+  async function refreshLongTermHistory(force) {
+    const symbols = Array.from(new Set(state.watchlist.concat([state.selected])));
+    await Promise.all(symbols.map(async function (symbol) {
+      const quote = state.quotes[symbol];
+      if (!quote || !Number.isFinite(quote.price)) return;
+      await getLongTermAnalysis(symbol, quote.price, Boolean(force));
+    }));
+    renderWatchlist();
+    renderLongTermPanel();
+  }
+
   function renderSelectedActionSignal() {
     const signal = getCompanySignal(state.selected);
     const overall = $('#action-overall');
@@ -391,7 +523,7 @@
       if (!quote) {
         return '<tr class="' + (selected ? 'selected-row' : '') + '">' +
           '<td><button class="stock-select" data-select-symbol="' + escapeHtml(symbol) + '" type="button"><span class="stock-avatar">' + escapeHtml(symbol.slice(0, 1)) + '</span><span class="stock-name"><strong>' + escapeHtml(COMPANY_NAMES[symbol] || symbol) + '</strong><small>' + escapeHtml(symbol) + '</small></span></button></td>' +
-          '<td colspan="6" class="table-empty">' + (state.quoteErrors[symbol] ? 'Quote unavailable' : 'Loading…') + '</td>' +
+          '<td colspan="7" class="table-empty">' + (state.quoteErrors[symbol] ? 'Quote unavailable' : 'Loading…') + '</td>' +
           '<td><button class="remove-stock" data-remove-symbol="' + escapeHtml(symbol) + '" aria-label="Remove ' + escapeHtml(symbol) + '" type="button">×</button></td></tr>';
       }
       const className = quote.change > 0 ? 'change-up' : quote.change < 0 ? 'change-down' : '';
@@ -405,6 +537,7 @@
         '<td class="spike-watch-cell">' + (state.spikeCache[symbol] ? (state.spikeCache[symbol].unavailable ? 'Unavailable' : (summarizeSpikeSamples(state.spikeCache[symbol].samples).display || 'No pattern')) : 'Analyzing…') + '</td>' +
         '<td class="plummet-watch-cell">' + (state.spikeCache[symbol] ? (state.spikeCache[symbol].unavailable ? 'Unavailable' : (summarizeSpikeSamples(state.spikeCache[symbol].plummetSamples || []).display || 'No pattern')) : 'Analyzing…') + '</td>' +
         '<td class="company-signal-cell"><span class="signal-pill ' + signal.overall.toLowerCase() + '">' + signal.overall + '</span><small>Buy: ' + signal.buy + ' · Sell: ' + signal.sell + '</small></td>' +
+        '<td class="longterm-watch-cell"><span class="signal-pill ' + getLongTermAssessment(symbol).verdict.toLowerCase() + '">' + getLongTermAssessment(symbol).verdict + '</span><small>10Y price history</small></td>' +
         '<td><button class="remove-stock" data-remove-symbol="' + escapeHtml(symbol) + '" aria-label="Remove ' + escapeHtml(symbol) + '" type="button">×</button></td></tr>';
     }).join('');
   }
@@ -477,6 +610,7 @@
       renderQuoteHeader();
       renderWatchlist();
       renderSelectedActionSignal();
+      renderLongTermPanel();
       renderTickerStrip();
       updateMarketClock(selectedResult ? selectedResult.meta : null);
       updateLastUpdated();
@@ -829,6 +963,7 @@
     await Promise.all(symbols.map(function (symbol) { return getSpikeSamples(symbol); }));
     renderWatchlist();
     renderSelectedActionSignal();
+    refreshLongTermHistory(false);
     if (state.selected && state.spikeCache[state.selected]) {
       state.spikeSamples = state.spikeCache[state.selected].samples;
       state.plummetSamples = state.spikeCache[state.selected].plummetSamples || [];
@@ -850,7 +985,7 @@
       if (state.watchlist.length >= 15) state.watchlist.shift();
       state.watchlist.push(symbol); saveWatchlist();
     }
-    renderWatchlist(); renderTickerStrip(); loadSelectedInstrument(); refreshQuotes(); refreshSpikePatterns();
+    renderWatchlist(); renderTickerStrip(); loadSelectedInstrument(); refreshQuotes(); refreshSpikePatterns(); refreshLongTermHistory(false);
     document.querySelectorAll('[data-nav]').forEach(function (item) {
       item.classList.toggle('active', item.dataset.nav === 'market');
     });
@@ -872,7 +1007,7 @@
 
   function removeSymbol(symbol) {
     state.watchlist = state.watchlist.filter(function (item) { return item !== symbol; });
-    delete state.quotes[symbol]; delete state.spikeCache[symbol]; saveWatchlist();
+    delete state.quotes[symbol]; delete state.spikeCache[symbol]; delete state.longTermCache[symbol]; saveWatchlist();
     if (!state.watchlist.length) {
       state.watchlist.push('AAPL'); state.selected = 'AAPL'; saveWatchlist(); loadSelectedInstrument();
     } else if (state.selected === symbol) {
@@ -1001,6 +1136,7 @@
         refreshQuotes();
         loadChart();
         refreshSpikePatterns();
+        refreshLongTermHistory(false);
       }
     });
   }
@@ -1014,6 +1150,7 @@
   async function init() {
     bindEvents(); startClock(); renderWatchlist(); renderTickerStrip();
     await Promise.all([refreshQuotes(), loadSelectedInstrument(), refreshSpikePatterns()]);
+    await refreshLongTermHistory(false);
     // Poll while the page is visible; pause in background tabs to avoid wasting requests.
     state.refreshTimer = setInterval(function () {
       refreshQuotes();
@@ -1024,6 +1161,9 @@
     state.spikeRefreshTimer = setInterval(function () {
       if (!document.hidden) refreshSpikePatterns();
     }, 5 * 60 * 1000);
+    state.longTermRefreshTimer = setInterval(function () {
+      if (!document.hidden) refreshLongTermHistory(true);
+    }, 24 * 60 * 60 * 1000);
   }
 
   document.addEventListener('DOMContentLoaded', init);
