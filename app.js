@@ -228,7 +228,7 @@
     $('#watchlist-count').textContent = String(state.watchlist.length);
     const body = $('#watchlist-body');
     if (!state.watchlist.length) {
-      body.innerHTML = '<tr><td colspan="6" class="table-empty">Your watchlist is empty. Search for a ticker above to add one.</td></tr>';
+      body.innerHTML = '<tr><td colspan="7" class="table-empty">Your watchlist is empty. Search for a ticker above to add one.</td></tr>';
       return;
     }
     body.innerHTML = state.watchlist.map(function (symbol) {
