@@ -59,6 +59,14 @@
   <p class="action-session" id="action-session">Waiting for session price range</p>
   <small class="action-samples" id="action-samples">Historical sample: —</small>
   <p class="action-disclaimer">Heuristic comparison, not a prediction or personalized financial advice. It compares today's low/high against the average historical five-minute plummet/spike percentages from the session open. Both thresholds hit means HOLD / mixed signal. Verify trend, volume, news, and risk independently. Strong signals require 1.5× the historical average move; conflicting buy and sell triggers produce HOLD.</p>
+  <section class="company-news-panel" aria-label="Recent company news">
+    <div class="company-news-heading">
+      <div><div class="panel-kicker">LATEST COVERAGE</div><h3>Recent company news</h3><p class="panel-subtitle">Headlines for <strong id="company-news-symbol">AAPL</strong> from Yahoo Finance news sources.</p></div>
+      <div class="company-news-actions"><span class="analysis-tag" id="company-news-status">Loading</span><button class="text-button" id="company-news-refresh" type="button" aria-label="Refresh company news">↻ Refresh</button></div>
+    </div>
+    <div id="company-news-list" class="company-news-list"><div class="empty-inline">Loading recent company headlines…</div></div>
+    <p class="company-news-disclaimer">Headlines and links are provided by third-party publishers. News availability and update frequency depend on the upstream feed; this panel refreshes about every five minutes while open.</p>
+  </section>
   <section class="longterm-panel" aria-label="Long-term price history assessment">
     <div class="longterm-heading"><div><div class="panel-kicker">MULTI-YEAR PRICE REVIEW</div><h3>Long-term investment screen</h3></div><span class="analysis-tag">UP TO 10 YEARS</span></div>
     <div class="longterm-result"><strong class="longterm-verdict wait" id="longterm-verdict">WAIT</strong><span id="longterm-reason">Loading historical prices…</span></div>
