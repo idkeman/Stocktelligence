@@ -40,3 +40,8 @@ The watchlist is stored in the browser's localStorage. No account or sign-in is 
 ## Company news
 
 The selected-company news panel requests up to ten headlines from Yahoo Finance's undocumented finance search endpoint through the same public CORS relay used for quote data. It refreshes approximately every five minutes while the browser tab is visible, refreshes when a different ticker is selected, and provides direct links to publisher articles. The feed depends on Yahoo Finance and the third-party relay; headline coverage, timestamps, links, availability, and refresh timing are not guaranteed. Opening an article takes the user to the publisher's site.
+
+
+## Market-wide fluctuation scanner
+
+The fluctuation leaderboard is no longer limited to the saved watchlist. It combines multiple Yahoo Finance US equity screeners (`most_actives`, `small_cap_gainers`, `day_gainers`, `day_losers`, and `aggressive_small_caps`), deduplicates symbols, and ranks available daily high-minus-low dollar ranges. Each predefined Yahoo screener returns at most 250 results, so this is a broad market scan rather than a guarantee that every US-listed security is included. It refreshes every five minutes while the page is visible and can be refreshed manually. Results depend on Yahoo Finance and the public CORS relay.
