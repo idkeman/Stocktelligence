@@ -24,7 +24,7 @@
     quotes: Object.create(null), quoteErrors: Object.create(null),
     chartBars: [], chartMeta: null, spikeSamples: [],
     spikeCache: Object.create(null), spikePromises: Object.create(null), chartToken: 0, searchToken: 0,
-    searchTimer: null, refreshTimer: null, toastTimer: null,
+    searchTimer: null, refreshTimer: null, spikeRefreshTimer: null, toastTimer: null,
     lastUpdated: null, hoverIndex: null
   };
 
@@ -764,6 +764,9 @@
       refreshQuotes();
       if (state.range === '1d') loadChart();
     }, 60000);
+    state.spikeRefreshTimer = setInterval(function () {
+      refreshSpikePatterns();
+    }, 15 * 60 * 1000);
   }
 
   document.addEventListener('DOMContentLoaded', init);
