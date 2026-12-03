@@ -23,7 +23,7 @@
     selected: 'AAPL', range: '1d', watchlist: loadWatchlist(),
     quotes: Object.create(null), quoteErrors: Object.create(null),
     chartBars: [], chartMeta: null, spikeSamples: [],
-    spikeCache: Object.create(null), chartToken: 0, searchToken: 0,
+    spikeCache: Object.create(null), spikePromises: Object.create(null), chartToken: 0, searchToken: 0,
     searchTimer: null, refreshTimer: null, toastTimer: null,
     lastUpdated: null, hoverIndex: null
   };
@@ -236,7 +236,7 @@
       if (!quote) {
         return '<tr class="' + (selected ? 'selected-row' : '') + '">' +
           '<td><button class="stock-select" data-select-symbol="' + escapeHtml(symbol) + '" type="button"><span class="stock-avatar">' + escapeHtml(symbol.slice(0, 1)) + '</span><span class="stock-name"><strong>' + escapeHtml(COMPANY_NAMES[symbol] || symbol) + '</strong><small>' + escapeHtml(symbol) + '</small></span></button></td>' +
-          '<td colspan="3" class="table-empty">' + (state.quoteErrors[symbol] ? 'Quote unavailable' : 'Loading…') + '</td>' +
+          '<td colspan="4" class="table-empty">' + (state.quoteErrors[symbol] ? 'Quote unavailable' : 'Loading…') + '</td>' +
           '<td><button class="remove-stock" data-remove-symbol="' + escapeHtml(symbol) + '" aria-label="Remove ' + escapeHtml(symbol) + '" type="button">×</button></td></tr>';
       }
       const className = quote.change > 0 ? 'change-up' : quote.change < 0 ? 'change-down' : '';
@@ -246,6 +246,7 @@
         '<td><button class="stock-select" data-select-symbol="' + escapeHtml(symbol) + '" type="button"><span class="stock-avatar">' + escapeHtml(symbol.slice(0, 1)) + '</span><span class="stock-name"><strong>' + escapeHtml(quote.name) + '</strong><small>' + escapeHtml(symbol) + '</small></span></button></td>' +
         '<td>' + currency(quote.price) + '</td><td class="' + className + '">' + signedPercent(quote.changePercent) + '</td>' +
         '<td><div class="range-cell"><span>' + currency(quote.low) + '</span><span class="range-track"><i style="width:' + position.toFixed(1) + '%"></i></span><span>' + currency(quote.high) + '</span></div></td>' +
+        '<td class="spike-watch-cell">' + (state.spikeCache[symbol] ? (summarizeSpikeSamples(state.spikeCache[symbol].samples).display || 'No pattern') : 'Analyzing…') + '</td>' +
         '<td><button class="remove-stock" data-remove-symbol="' + escapeHtml(symbol) + '" aria-label="Remove ' + escapeHtml(symbol) + '" type="button">×</button></td></tr>';
     }).join('');
   }
@@ -485,17 +486,8 @@
     return samples;
   }
 
-  function renderSpikeAnalysis() {
-    const samples = state.spikeSamples;
-    if (!samples.length) {
-      $('#spike-time').innerHTML = '—<small></small>';
-      $('#spike-subline').textContent = 'No positive five-minute moves found in the available sample.';
-      $('#spike-average-move').textContent = '—'; $('#spike-samples').textContent = '0';
-      $('#spike-confidence').textContent = 'NO SAMPLE';
-      $('#spike-list').innerHTML = '<div class="empty-inline">Try again during or after a trading session when intraday bars are available.</div>';
-      $('#spike-meter-fill').style.width = '0%';
-      return;
-    }
+  function summarizeSpikeSamples(samples) {
+    if (!samples || !samples.length) return { display: '', timeText: '', ampm: '', averageMove: NaN, count: 0, minuteOfDay: 0 };
     const averageMinute = samples.reduce(function (total, sample) {
       return total + getEtParts(sample.timestamp).minuteOfDay;
     }, 0) / samples.length;
@@ -506,12 +498,35 @@
     const hour12 = hour24 % 12 || 12;
     const timeText = hour12 + ':' + String(minute).padStart(2, '0');
     const averageMove = samples.reduce(function (total, sample) { return total + sample.move; }, 0) / samples.length;
+    return {
+      display: timeText + ' ' + ampm,
+      timeText: timeText,
+      ampm: ampm,
+      averageMove: averageMove,
+      count: samples.length,
+      minuteOfDay: roundedMinute
+    };
+  }
+
+  function renderSpikeAnalysis() {
+    const samples = state.spikeSamples;
+    const summary = summarizeSpikeSamples(samples);
+    if (!samples.length) {
+      $('#spike-time').innerHTML = '—<small></small>';
+      $('#spike-subline').textContent = 'No positive five-minute moves found in the available sample.';
+      $('#spike-average-move').textContent = '—';
+      $('#spike-samples').textContent = '0';
+      $('#spike-confidence').textContent = 'NO SAMPLE';
+      $('#spike-list').innerHTML = '<div class="empty-inline">Try again during or after a trading session when intraday bars are available.</div>';
+      $('#spike-meter-fill').style.width = '0%';
+      return;
+    }
     const confidence = samples.length >= 15 ? 'GOOD SAMPLE' : samples.length >= 8 ? 'MODERATE' : 'LIMITED SAMPLE';
-    const marketMinutes = Math.max(0, Math.min(390, roundedMinute - 570));
-    $('#spike-time').innerHTML = escapeHtml(timeText) + '<small>' + ampm + '</small>';
+    const marketMinutes = Math.max(0, Math.min(390, summary.minuteOfDay - 570));
+    $('#spike-time').innerHTML = escapeHtml(summary.timeText) + '<small>' + summary.ampm + '</small>';
     $('#spike-subline').textContent = 'Average time of the strongest 5-minute rise';
-    $('#spike-average-move').textContent = '+' + averageMove.toFixed(2) + '%';
-    $('#spike-samples').textContent = String(samples.length);
+    $('#spike-average-move').textContent = '+' + summary.averageMove.toFixed(2) + '%';
+    $('#spike-samples').textContent = String(summary.count);
     $('#spike-confidence').textContent = confidence;
     $('#spike-meter-fill').style.width = (marketMinutes / 390 * 100).toFixed(1) + '%';
     $('#spike-list').innerHTML = samples.slice().reverse().slice(0, 8).map(function (sample) {
@@ -521,30 +536,55 @@
     }).join('');
   }
 
+  async function getSpikeSamples(symbol) {
+    const cached = state.spikeCache[symbol];
+    const cacheAge = cached && cached.unavailable ? 60 * 1000 : 15 * 60 * 1000;
+    if (cached && Date.now() - cached.time < cacheAge) return cached;
+    if (state.spikePromises[symbol]) return state.spikePromises[symbol];
+    state.spikePromises[symbol] = (async function () {
+      try {
+        const payload = await getChart(symbol, '1mo', '5m');
+        const entry = { time: Date.now(), samples: analyzeSpikes(payload.bars), unavailable: false };
+        state.spikeCache[symbol] = entry;
+        return entry;
+      } catch (error) {
+        const entry = { time: Date.now(), samples: [], unavailable: true, error: error.message || 'Intraday history is unavailable.' };
+        state.spikeCache[symbol] = entry;
+        return entry;
+      }
+    })();
+    const result = await state.spikePromises[symbol];
+    delete state.spikePromises[symbol];
+    return result;
+  }
+
   async function loadSpikeAnalysis() {
     const symbol = state.selected;
     $('#spike-time').innerHTML = '—<small></small>';
     $('#spike-subline').textContent = 'Analyzing recent sessions…';
     $('#spike-list').innerHTML = '<div class="empty-inline">Loading historical intraday bars…</div>';
-    const cached = state.spikeCache[symbol];
-    if (cached && Date.now() - cached.time < 15 * 60 * 1000) {
-      state.spikeSamples = cached.samples; renderSpikeAnalysis(); return;
-    }
-    try {
-      const payload = await getChart(symbol, '1mo', '5m');
-      if (state.selected !== symbol) return;
-      const samples = analyzeSpikes(payload.bars);
-      state.spikeSamples = samples;
-      state.spikeCache[symbol] = { time: Date.now(), samples: samples };
-      renderSpikeAnalysis();
-    } catch (error) {
-      if (state.selected !== symbol) return;
-      state.spikeSamples = [];
+    const entry = await getSpikeSamples(symbol);
+    if (state.selected !== symbol) return;
+    state.spikeSamples = entry.samples;
+    if (entry.unavailable) {
       $('#spike-time').innerHTML = '—<small></small>';
       $('#spike-subline').textContent = 'Could not calculate this pattern.';
-      $('#spike-list').innerHTML = '<div class="empty-inline">' + escapeHtml(error.message || 'Intraday history is unavailable.') + '</div>';
+      $('#spike-list').innerHTML = '<div class="empty-inline">' + escapeHtml(entry.error) + '</div>';
       $('#spike-confidence').textContent = 'UNAVAILABLE';
-      $('#spike-samples').textContent = '—'; $('#spike-average-move').textContent = '—';
+      $('#spike-samples').textContent = '—';
+      $('#spike-average-move').textContent = '—';
+      return;
+    }
+    renderSpikeAnalysis();
+  }
+
+  async function refreshSpikePatterns() {
+    const symbols = state.watchlist.slice();
+    await Promise.all(symbols.map(function (symbol) { return getSpikeSamples(symbol); }));
+    renderWatchlist();
+    if (state.selected && state.spikeCache[state.selected]) {
+      state.spikeSamples = state.spikeCache[state.selected].samples;
+      if (!state.spikeCache[state.selected].unavailable) renderSpikeAnalysis();
     }
   }
 
@@ -561,7 +601,7 @@
       if (state.watchlist.length >= 15) state.watchlist.shift();
       state.watchlist.push(symbol); saveWatchlist();
     }
-    renderWatchlist(); renderTickerStrip(); loadSelectedInstrument(); refreshQuotes();
+    renderWatchlist(); renderTickerStrip(); loadSelectedInstrument(); refreshQuotes(); refreshSpikePatterns();
     document.querySelectorAll('[data-nav]').forEach(function (item) {
       item.classList.toggle('active', item.dataset.nav === 'market');
     });
@@ -583,7 +623,7 @@
 
   function removeSymbol(symbol) {
     state.watchlist = state.watchlist.filter(function (item) { return item !== symbol; });
-    delete state.quotes[symbol]; saveWatchlist();
+    delete state.quotes[symbol]; delete state.spikeCache[symbol]; saveWatchlist();
     if (!state.watchlist.length) {
       state.watchlist.push('AAPL'); state.selected = 'AAPL'; saveWatchlist(); loadSelectedInstrument();
     } else if (state.selected === symbol) {
@@ -716,7 +756,7 @@
 
   async function init() {
     bindEvents(); startClock(); renderWatchlist(); renderTickerStrip();
-    await Promise.all([refreshQuotes(), loadSelectedInstrument()]);
+    await Promise.all([refreshQuotes(), loadSelectedInstrument(), refreshSpikePatterns()]);
     state.refreshTimer = setInterval(function () {
       refreshQuotes();
       if (state.range === '1d') loadChart();
