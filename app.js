@@ -764,7 +764,8 @@
     if (!root) return;
     if (status) {
       if (state.marketScanInFlight) status.textContent = 'Scanning US market…';
-      else if (state.marketScanUpdatedAt) status.textContent = compactNumber(state.marketScanUniverseCount) + ' stocks scanned · ' + formatNewsAge(state.marketScanUpdatedAt);
+      else if (state.marketScanError && state.marketScanUpdatedAt) status.textContent = 'Showing cached results · refresh failed';
+      else if (state.marketScanUpdatedAt) status.textContent = compactNumber(state.marketScanUniverseCount) + ' stocks ranked · ' + formatNewsAge(state.marketScanUpdatedAt);
       else if (state.marketScanError) status.textContent = 'Scan unavailable';
       else status.textContent = 'Awaiting market scan';
     }
