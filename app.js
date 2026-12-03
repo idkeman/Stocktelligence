@@ -159,7 +159,8 @@
     const meta = payload.meta || {};
     const bars = payload.bars || [];
     const lastBar = bars.length ? bars[bars.length - 1] : null;
-    const price = Number(meta.regularMarketPrice != null ? meta.regularMarketPrice : lastBar && lastBar.close);
+    const rawPrice = meta.regularMarketPrice != null ? meta.regularMarketPrice : (lastBar ? lastBar.close : NaN);
+    const price = Number(rawPrice);
     const previous = Number(meta.chartPreviousClose != null ? meta.chartPreviousClose :
       meta.previousClose != null ? meta.previousClose : price);
     const change = price - previous;
@@ -169,9 +170,9 @@
       exchange: meta.fullExchangeName || meta.exchangeName || 'US MARKET',
       price: price, previous: previous, change: change,
       changePercent: previous ? change / previous * 100 : 0,
-      high: Number(meta.regularMarketDayHigh != null ? meta.regularMarketDayHigh : lastBar && lastBar.high),
-      low: Number(meta.regularMarketDayLow != null ? meta.regularMarketDayLow : lastBar && lastBar.low),
-      volume: Number(meta.regularMarketVolume != null ? meta.regularMarketVolume : lastBar && lastBar.volume),
+      high: Number(meta.regularMarketDayHigh != null ? meta.regularMarketDayHigh : (lastBar ? lastBar.high : NaN)),
+      low: Number(meta.regularMarketDayLow != null ? meta.regularMarketDayLow : (lastBar ? lastBar.low : NaN)),
+      volume: Number(meta.regularMarketVolume != null ? meta.regularMarketVolume : (lastBar ? lastBar.volume : NaN)),
       marketState: meta.marketState || '', currency: meta.currency || 'USD',
       updatedAt: Date.now()
     };
@@ -474,6 +475,7 @@
         const previous = dayBars[index - 1];
         const current = dayBars[index];
         if (!previous.close || !current.close) continue;
+        if (current.timestamp - previous.timestamp > 5 * 60 * 1000) continue;
         const move = (current.close - previous.close) / previous.close * 100;
         if (!best || move > best.move) best = { move: move, timestamp: current.timestamp };
       }
