@@ -49,6 +49,17 @@
 <div class="metric-grid">
 <div class="metric-card"><span>DAY HIGH</span><strong id="metric-high">—</strong><small>Today's high</small></div><div class="metric-card"><span>DAY LOW</span><strong id="metric-low">—</strong><small>Today's low</small></div><div class="metric-card"><span>PREVIOUS CLOSE</span><strong id="metric-previous">—</strong><small>Prior session</small></div><div class="metric-card"><span>VOLUME</span><strong id="metric-volume">—</strong><small>Shares traded</small></div>
 </div>
+<section class="action-signal-panel" aria-label="Today's buy sell hold signal">
+  <div class="action-signal-heading"><div><div class="panel-kicker">TODAY'S RANGE VS HISTORY</div><h3>Company action signal</h3></div><span class="analysis-tag">RULE-BASED</span></div>
+  <div class="action-signal-main"><strong class="action-overall wait" id="action-overall">WAIT</strong><span id="action-reason">Waiting for today's prices and historical patterns</span></div>
+  <div class="action-signal-sides">
+    <div class="action-side buy-side"><span>LOW-BASED BUY CHECK</span><strong id="action-buy">WAIT</strong><small id="action-buy-detail">Waiting for data</small></div>
+    <div class="action-side sell-side"><span>HIGH-BASED SELL CHECK</span><strong id="action-sell">WAIT</strong><small id="action-sell-detail">Waiting for data</small></div>
+  </div>
+  <p class="action-session" id="action-session">Waiting for session price range</p>
+  <small class="action-samples" id="action-samples">Historical sample: —</small>
+  <p class="action-disclaimer">Heuristic comparison, not a prediction or personalized financial advice. It compares today's low/high against the average historical five-minute plummet/spike percentages from the session open. Both thresholds hit means HOLD / mixed signal. Verify trend, volume, news, and risk independently.</p>
+</section>
 </article>
 
 <aside class="panel spike-panel" id="spike-panel" aria-labelledby="spike-title">
@@ -74,7 +85,7 @@
 
 <section class="lower-grid">
 <article class="panel watchlist-panel" id="watchlist-panel"><div class="panel-header"><div><div class="panel-kicker">SAVED INSTRUMENTS</div><h2>My watchlist <span class="count-chip" id="watchlist-count">0</span></h2></div><button class="text-button" id="refresh-button" type="button"><span class="refresh-symbol">↻</span> Refresh quotes</button></div>
-<div class="table-wrap"><table><thead><tr><th>COMPANY / TICKER</th><th>LAST PRICE</th><th>CHANGE</th><th>DAY RANGE</th><th>AVG SPIKE TIME</th><th>AVG PLUMMET TIME</th><th></th></tr></thead><tbody id="watchlist-body"><tr><td colspan="7" class="table-empty">Loading watchlist…</td></tr></tbody></table></div><div class="table-footnote"><span class="footnote-dot"></span>Select a company to inspect its price chart and spike pattern.</div></article>
+<div class="table-wrap"><table><thead><tr><th>COMPANY / TICKER</th><th>LAST PRICE</th><th>CHANGE</th><th>DAY RANGE</th><th>AVG SPIKE TIME</th><th>AVG PLUMMET TIME</th><th>TODAY SIGNAL</th><th></th></tr></thead><tbody id="watchlist-body"><tr><td colspan="8" class="table-empty">Loading watchlist…</td></tr></tbody></table></div><div class="table-footnote"><span class="footnote-dot"></span>Each company gets its own signal: today’s low vs. its average plummet, and today’s high vs. its average spike.</div></article>
 <article class="panel activity-panel"><div class="panel-header"><div><div class="panel-kicker">SESSION TIMING</div><h2>Market session guide</h2></div><span class="timezone-chip">US · ET</span></div>
 <div class="session-timeline">
 <div class="session-row"><span class="session-time">4:00 AM</span><div class="session-track"><i class="session-segment pre"></i></div><span class="session-name">Pre-market begins*</span></div>
