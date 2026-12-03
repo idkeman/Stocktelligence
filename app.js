@@ -1,0 +1,725 @@
+'use strict';
+
+(function () {
+  const API_ROOT = 'https://proxy.cors.dev/https://query1.finance.yahoo.com';
+  const MARKET_TZ = 'America/New_York';
+  const DEFAULT_WATCHLIST = ['AAPL', 'MSFT', 'NVDA', 'TSLA', 'AMZN', 'GOOGL'];
+  const RANGES = {
+    '1d': { range: '1d', interval: '1m', label: '1 day · 1-minute bars', intraday: true },
+    '5d': { range: '5d', interval: '5m', label: '5 days · 5-minute bars', intraday: true },
+    '1mo': { range: '1mo', interval: '5m', label: '1 month · 5-minute bars', intraday: true },
+    '3mo': { range: '3mo', interval: '15m', label: '3 months · 15-minute bars', intraday: true },
+    '1y': { range: '1y', interval: '1d', label: '1 year · daily bars', intraday: false }
+  };
+  const COMPANY_NAMES = {
+    AAPL: 'Apple Inc.', MSFT: 'Microsoft Corporation', NVDA: 'NVIDIA Corporation',
+    TSLA: 'Tesla, Inc.', AMZN: 'Amazon.com, Inc.', GOOGL: 'Alphabet Inc.',
+    GOOG: 'Alphabet Inc.', META: 'Meta Platforms, Inc.', NFLX: 'Netflix, Inc.',
+    AMD: 'Advanced Micro Devices, Inc.', INTC: 'Intel Corporation', JPM: 'JPMorgan Chase & Co.',
+    SPY: 'SPDR S&P 500 ETF', QQQ: 'Invesco QQQ Trust', PLTR: 'Palantir Technologies Inc.'
+  };
+  const $ = function (selector) { return document.querySelector(selector); };
+  const state = {
+    selected: 'AAPL', range: '1d', watchlist: loadWatchlist(),
+    quotes: Object.create(null), quoteErrors: Object.create(null),
+    chartBars: [], chartMeta: null, spikeSamples: [],
+    spikeCache: Object.create(null), chartToken: 0, searchToken: 0,
+    searchTimer: null, refreshTimer: null, toastTimer: null,
+    lastUpdated: null, hoverIndex: null
+  };
+
+  function validSymbol(symbol) { return /^[A-Z][A-Z0-9.-]{0,9}$/.test(symbol); }
+
+  function loadWatchlist() {
+    try {
+      const stored = JSON.parse(localStorage.getItem('stocktelligence-watchlist') || 'null');
+      if (Array.isArray(stored) && stored.length) {
+        const cleaned = Array.from(new Set(stored.map(function (v) {
+          return String(v).trim().toUpperCase();
+        }).filter(validSymbol))).slice(0, 15);
+        if (cleaned.length) return cleaned;
+      }
+    } catch (error) { console.warn('Could not read saved watchlist:', error); }
+    return DEFAULT_WATCHLIST.slice();
+  }
+
+  function saveWatchlist() {
+    try { localStorage.setItem('stocktelligence-watchlist', JSON.stringify(state.watchlist)); }
+    catch (error) { console.warn('Could not save watchlist:', error); }
+  }
+
+  function escapeHtml(value) {
+    return String(value == null ? '' : value).replace(/[&<>"']/g, function (character) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character];
+    });
+  }
+
+  function currency(value, digits) {
+    if (!Number.isFinite(Number(value))) return '—';
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency', currency: 'USD',
+      minimumFractionDigits: digits == null ? 2 : digits,
+      maximumFractionDigits: digits == null ? 2 : digits
+    }).format(Number(value));
+  }
+
+  function compactNumber(value) {
+    if (!Number.isFinite(Number(value))) return '—';
+    return new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 2 }).format(Number(value));
+  }
+
+  function signedPercent(value) {
+    if (!Number.isFinite(Number(value))) return '—';
+    return (value > 0 ? '+' : '') + Number(value).toFixed(2) + '%';
+  }
+
+  function getEtParts(timestamp) {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: MARKET_TZ, year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit',
+      hourCycle: 'h23', weekday: 'short'
+    }).formatToParts(new Date(timestamp));
+    const result = {};
+    parts.forEach(function (part) { result[part.type] = part.value; });
+    result.hour = Number(result.hour);
+    result.minute = Number(result.minute);
+    result.second = Number(result.second);
+    result.minuteOfDay = result.hour * 60 + result.minute;
+    result.dayKey = result.year + '-' + result.month + '-' + result.day;
+    return result;
+  }
+
+  function formatEtTime(timestamp, withSeconds) {
+    return new Intl.DateTimeFormat('en-US', {
+      timeZone: MARKET_TZ, hour: 'numeric', minute: '2-digit',
+      second: withSeconds ? '2-digit' : undefined, hour12: true
+    }).format(new Date(timestamp));
+  }
+
+  function formatEtDate(timestamp, includeYear) {
+    return new Intl.DateTimeFormat('en-US', {
+      timeZone: MARKET_TZ, month: 'short', day: 'numeric',
+      year: includeYear ? 'numeric' : undefined
+    }).format(new Date(timestamp));
+  }
+
+  function formatDateLabel(timestamp, range) {
+    if (range === '1d' || range === '5d') return formatEtTime(timestamp, false).replace(' ', '');
+    return new Intl.DateTimeFormat('en-US', {
+      timeZone: MARKET_TZ, month: 'numeric', day: 'numeric'
+    }).format(new Date(timestamp));
+  }
+
+  function showToast(message) {
+    const toast = $('#toast');
+    toast.textContent = message;
+    toast.classList.add('show');
+    clearTimeout(state.toastTimer);
+    state.toastTimer = setTimeout(function () { toast.classList.remove('show'); }, 3200);
+  }
+
+  async function fetchJson(url) {
+    const response = await fetch(url, { cache: 'no-store', credentials: 'omit' });
+    if (!response.ok) throw new Error('Market data request failed (' + response.status + ').');
+    const data = await response.json();
+    if (data && data.chart && data.chart.error) {
+      throw new Error(data.chart.error.description || 'The market data provider returned an error.');
+    }
+    return data;
+  }
+
+  async function getChart(symbol, range, interval) {
+    const url = API_ROOT + '/v8/finance/chart/' + encodeURIComponent(symbol) +
+      '?range=' + encodeURIComponent(range) + '&interval=' + encodeURIComponent(interval) +
+      '&includePrePost=false&events=div%2Csplits';
+    const data = await fetchJson(url);
+    const result = data && data.chart && data.chart.result && data.chart.result[0];
+    if (!result) throw new Error('No chart data returned for ' + symbol + '. Check the ticker and try again.');
+    const quote = result.indicators && result.indicators.quote && result.indicators.quote[0];
+    const timestamps = result.timestamp || [];
+    const bars = [];
+    if (quote) {
+      timestamps.forEach(function (timestamp, index) {
+        const close = quote.close && quote.close[index];
+        if (close == null || !Number.isFinite(Number(close))) return;
+        bars.push({
+          timestamp: Number(timestamp) * 1000,
+          open: quote.open && quote.open[index] != null ? Number(quote.open[index]) : Number(close),
+          high: quote.high && quote.high[index] != null ? Number(quote.high[index]) : Number(close),
+          low: quote.low && quote.low[index] != null ? Number(quote.low[index]) : Number(close),
+          close: Number(close),
+          volume: quote.volume && quote.volume[index] != null ? Number(quote.volume[index]) : 0
+        });
+      });
+    }
+    return { meta: result.meta || {}, bars: bars };
+  }
+
+  function normalizeQuote(symbol, payload) {
+    const meta = payload.meta || {};
+    const bars = payload.bars || [];
+    const lastBar = bars.length ? bars[bars.length - 1] : null;
+    const price = Number(meta.regularMarketPrice != null ? meta.regularMarketPrice : lastBar && lastBar.close);
+    const previous = Number(meta.chartPreviousClose != null ? meta.chartPreviousClose :
+      meta.previousClose != null ? meta.previousClose : price);
+    const change = price - previous;
+    return {
+      symbol: symbol,
+      name: meta.longName || meta.shortName || COMPANY_NAMES[symbol] || symbol,
+      exchange: meta.fullExchangeName || meta.exchangeName || 'US MARKET',
+      price: price, previous: previous, change: change,
+      changePercent: previous ? change / previous * 100 : 0,
+      high: Number(meta.regularMarketDayHigh != null ? meta.regularMarketDayHigh : lastBar && lastBar.high),
+      low: Number(meta.regularMarketDayLow != null ? meta.regularMarketDayLow : lastBar && lastBar.low),
+      volume: Number(meta.regularMarketVolume != null ? meta.regularMarketVolume : lastBar && lastBar.volume),
+      marketState: meta.marketState || '', currency: meta.currency || 'USD',
+      updatedAt: Date.now()
+    };
+  }
+
+  function isRegularBar(bar) {
+    const parts = getEtParts(bar.timestamp);
+    return parts.weekday !== 'Sat' && parts.weekday !== 'Sun' &&
+      parts.minuteOfDay >= 570 && parts.minuteOfDay < 960;
+  }
+
+  function prepareChartBars(bars, range) {
+    return RANGES[range].intraday ? bars.filter(isRegularBar) : bars;
+  }
+
+  function renderQuoteHeader() {
+    const quote = state.quotes[state.selected];
+    const name = quote ? quote.name : (COMPANY_NAMES[state.selected] || state.selected);
+    $('#chart-title').textContent = name;
+    $('#selected-symbol').textContent = state.selected;
+    $('#selected-avatar').textContent = state.selected.slice(0, 1);
+    $('#selected-exchange').textContent = quote ? quote.exchange : 'US MARKET';
+    if (!quote || !Number.isFinite(quote.price)) {
+      $('#selected-price').textContent = '—';
+      $('#selected-change').textContent = 'Waiting for quote';
+      $('#selected-change').className = 'price-change neutral';
+      $('#quote-context').textContent = state.quoteErrors[state.selected] || 'Latest available price';
+      ['#metric-high', '#metric-low', '#metric-previous', '#metric-volume'].forEach(function (id) {
+        $(id).textContent = '—';
+      });
+      return;
+    }
+    $('#selected-price').textContent = currency(quote.price);
+    $('#selected-change').textContent = currency(quote.change) + ' (' + signedPercent(quote.changePercent) + ')';
+    $('#selected-change').className = 'price-change ' + (quote.change > 0 ? 'up' : quote.change < 0 ? 'down' : 'neutral');
+    $('#quote-context').textContent = quote.marketState ? formatMarketState(quote.marketState) : 'Latest available price';
+    $('#metric-high').textContent = currency(quote.high);
+    $('#metric-low').textContent = currency(quote.low);
+    $('#metric-previous').textContent = currency(quote.previous);
+    $('#metric-volume').textContent = compactNumber(quote.volume);
+  }
+
+  function formatMarketState(value) {
+    const states = {
+      REGULAR: 'Regular session', PRE: 'Pre-market', PREPRE: 'Pre-market',
+      POST: 'After-hours', POSTPOST: 'After-hours', CLOSED: 'Market closed'
+    };
+    return states[value] || 'Latest available price';
+  }
+
+  function renderWatchlist() {
+    $('#watchlist-count').textContent = String(state.watchlist.length);
+    const body = $('#watchlist-body');
+    if (!state.watchlist.length) {
+      body.innerHTML = '<tr><td colspan="5" class="table-empty">Your watchlist is empty. Search for a ticker above to add one.</td></tr>';
+      return;
+    }
+    body.innerHTML = state.watchlist.map(function (symbol) {
+      const quote = state.quotes[symbol];
+      const selected = symbol === state.selected;
+      if (!quote) {
+        return '<tr class="' + (selected ? 'selected-row' : '') + '">' +
+          '<td><button class="stock-select" data-select-symbol="' + escapeHtml(symbol) + '" type="button"><span class="stock-avatar">' + escapeHtml(symbol.slice(0, 1)) + '</span><span class="stock-name"><strong>' + escapeHtml(COMPANY_NAMES[symbol] || symbol) + '</strong><small>' + escapeHtml(symbol) + '</small></span></button></td>' +
+          '<td colspan="3" class="table-empty">' + (state.quoteErrors[symbol] ? 'Quote unavailable' : 'Loading…') + '</td>' +
+          '<td><button class="remove-stock" data-remove-symbol="' + escapeHtml(symbol) + '" aria-label="Remove ' + escapeHtml(symbol) + '" type="button">×</button></td></tr>';
+      }
+      const className = quote.change > 0 ? 'change-up' : quote.change < 0 ? 'change-down' : '';
+      const span = quote.high - quote.low;
+      const position = span > 0 ? Math.max(0, Math.min(100, (quote.price - quote.low) / span * 100)) : 50;
+      return '<tr class="' + (selected ? 'selected-row' : '') + '">' +
+        '<td><button class="stock-select" data-select-symbol="' + escapeHtml(symbol) + '" type="button"><span class="stock-avatar">' + escapeHtml(symbol.slice(0, 1)) + '</span><span class="stock-name"><strong>' + escapeHtml(quote.name) + '</strong><small>' + escapeHtml(symbol) + '</small></span></button></td>' +
+        '<td>' + currency(quote.price) + '</td><td class="' + className + '">' + signedPercent(quote.changePercent) + '</td>' +
+        '<td><div class="range-cell"><span>' + currency(quote.low) + '</span><span class="range-track"><i style="width:' + position.toFixed(1) + '%"></i></span><span>' + currency(quote.high) + '</span></div></td>' +
+        '<td><button class="remove-stock" data-remove-symbol="' + escapeHtml(symbol) + '" aria-label="Remove ' + escapeHtml(symbol) + '" type="button">×</button></td></tr>';
+    }).join('');
+  }
+
+  function renderTickerStrip() {
+    const symbols = state.watchlist.slice(0, 5);
+    if (!symbols.length) {
+      $('#ticker-items').innerHTML = '<span class="ticker-placeholder">Add a company to start tracking.</span>';
+      return;
+    }
+    $('#ticker-items').innerHTML = symbols.map(function (symbol) {
+      const quote = state.quotes[symbol];
+      if (!quote) {
+        return '<button class="ticker-item" data-select-symbol="' + escapeHtml(symbol) + '" type="button"><strong>' + escapeHtml(symbol) + '</strong><span>Loading…</span></button>';
+      }
+      const direction = quote.change > 0 ? 'up' : quote.change < 0 ? 'down' : '';
+      return '<button class="ticker-item" data-select-symbol="' + escapeHtml(symbol) + '" type="button"><strong>' + escapeHtml(symbol) + '</strong><span>' + currency(quote.price) + '</span><span class="' + direction + '">' + signedPercent(quote.changePercent) + '</span></button>';
+    }).join('');
+  }
+
+  function updateMarketClock(meta) {
+    const now = Date.now();
+    $('#ny-clock').textContent = formatEtTime(now, true);
+    $('#market-date').textContent = new Intl.DateTimeFormat('en-US', {
+      timeZone: MARKET_TZ, weekday: 'long', month: 'long', day: 'numeric'
+    }).format(new Date(now));
+    const quote = state.quotes[state.selected];
+    const marketState = (meta && meta.marketState) || (quote && quote.marketState) || '';
+    let label = 'SESSION STATUS';
+    let detail = 'NYSE core session · 9:30 AM–4:00 PM ET';
+    let open = false;
+    if (marketState === 'REGULAR') { label = 'MARKET OPEN'; detail = 'Core session is active · closes 4:00 PM ET'; open = true; }
+    else if (marketState === 'PRE' || marketState === 'PREPRE') { label = 'PRE-MARKET'; detail = 'Core session opens 9:30 AM ET'; }
+    else if (marketState === 'POST' || marketState === 'POSTPOST') { label = 'AFTER-HOURS'; detail = 'Core session closed · extended trading may continue'; }
+    else if (marketState === 'CLOSED') { label = 'MARKET CLOSED'; detail = 'Next session follows the exchange calendar'; }
+    else {
+      const parts = getEtParts(now);
+      open = parts.weekday !== 'Sat' && parts.weekday !== 'Sun' && parts.minuteOfDay >= 570 && parts.minuteOfDay < 960;
+      label = open ? 'MARKET OPEN' : 'MARKET CLOSED';
+      detail = open ? 'Core session is active · closes 4:00 PM ET' : 'NYSE core session · 9:30 AM–4:00 PM ET';
+    }
+    $('#market-status').textContent = label;
+    $('#market-status').className = 'status-live' + (open ? ' open' : '');
+    $('#market-status-dot').className = 'status-indicator' + (open ? ' open' : '');
+    $('#market-status-detail').textContent = detail;
+  }
+
+  function updateLastUpdated() {
+    if (state.lastUpdated) $('#last-updated').textContent = formatEtTime(state.lastUpdated, false);
+  }
+
+  async function refreshQuotes() {
+    const symbols = Array.from(new Set(state.watchlist.concat([state.selected])));
+    const results = await Promise.all(symbols.map(async function (symbol) {
+      try {
+        const payload = await getChart(symbol, '1d', '1m');
+        state.quotes[symbol] = normalizeQuote(symbol, payload);
+        delete state.quoteErrors[symbol];
+        return { symbol: symbol, meta: payload.meta };
+      } catch (error) {
+        state.quoteErrors[symbol] = error.message || 'Quote unavailable';
+        return { symbol: symbol, error: true };
+      }
+    }));
+    state.lastUpdated = Date.now();
+    const selectedResult = results.find(function (result) { return result.symbol === state.selected && !result.error; });
+    renderQuoteHeader();
+    renderWatchlist();
+    renderTickerStrip();
+    updateMarketClock(selectedResult ? selectedResult.meta : null);
+    updateLastUpdated();
+    const connected = results.some(function (result) { return !result.error; });
+    $('#connection-dot').classList.toggle('connected', connected);
+    $('#connection-label').textContent = connected ? 'Market data connected' : 'Market data unavailable';
+    $('#footer-feed-status').textContent = connected ?
+      'Last update ' + formatEtTime(state.lastUpdated, false) + ' ET' : 'Feed connection failed';
+    if (state.quoteErrors[state.selected] && !connected) {
+      $('#quote-context').textContent = 'Feed unavailable: ' + state.quoteErrors[state.selected];
+    }
+  }
+
+  async function loadChart() {
+    const token = ++state.chartToken;
+    const config = RANGES[state.range];
+    $('#chart-loading').hidden = false;
+    $('#chart-loading').innerHTML = '<span class="loader"></span><span>Loading ' + escapeHtml(config.label) + '…</span>';
+    state.hoverIndex = null;
+    $('#chart-tooltip').hidden = true;
+    try {
+      const payload = await getChart(state.selected, config.range, config.interval);
+      if (token !== state.chartToken) return;
+      state.chartMeta = payload.meta;
+      state.chartBars = prepareChartBars(payload.bars, state.range);
+      $('#chart-source').textContent = config.label;
+      $('#chart-loading').hidden = true;
+      if (!state.chartBars.length) {
+        $('#chart-loading').hidden = false;
+        $('#chart-loading').innerHTML = '<span>No trading bars were returned for this range.</span>';
+      }
+      drawChart();
+      updateMarketClock(payload.meta);
+    } catch (error) {
+      if (token !== state.chartToken) return;
+      state.chartBars = [];
+      $('#chart-loading').hidden = false;
+      $('#chart-loading').innerHTML = '<span>' + escapeHtml(error.message || 'Could not load chart data.') + '</span>';
+      drawChart();
+    }
+  }
+
+  function findOpeningMarkers(bars) {
+    const markers = [];
+    let currentDay = '';
+    bars.forEach(function (bar, index) {
+      const dayKey = getEtParts(bar.timestamp).dayKey;
+      if (dayKey !== currentDay) {
+        currentDay = dayKey;
+        markers.push({ index: index, value: bar.open, time: bar.timestamp });
+      }
+    });
+    return markers;
+  }
+
+  function drawChart() {
+    const canvas = $('#price-chart');
+    if (!canvas) return;
+    const width = canvas.clientWidth || 600;
+    const height = canvas.clientHeight || 270;
+    const ratio = Math.max(1, window.devicePixelRatio || 1);
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+    const bars = state.chartBars;
+    if (!bars || bars.length < 2) {
+      ctx.fillStyle = '#8191a3'; ctx.font = '11px system-ui'; ctx.textAlign = 'center';
+      ctx.fillText('Price history will appear here when data is available.', width / 2, height / 2);
+      return;
+    }
+    const pad = { left: 57, right: 15, top: 18, bottom: 31 };
+    const plotWidth = width - pad.left - pad.right;
+    const plotHeight = height - pad.top - pad.bottom;
+    let min = Math.min.apply(null, bars.map(function (bar) { return Math.min(bar.low, bar.close); }));
+    let max = Math.max.apply(null, bars.map(function (bar) { return Math.max(bar.high, bar.close); }));
+    const spread = Math.max(max - min, max * .002, .01);
+    min -= spread * .1; max += spread * .1;
+    const x = function (index) { return pad.left + index / (bars.length - 1) * plotWidth; };
+    const y = function (value) { return pad.top + (max - value) / (max - min) * plotHeight; };
+
+    ctx.font = '9px system-ui'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    for (let i = 0; i <= 4; i += 1) {
+      const value = max - (max - min) * i / 4;
+      const yPos = pad.top + plotHeight * i / 4;
+      ctx.strokeStyle = 'rgba(128,151,173,.14)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(pad.left, yPos); ctx.lineTo(width - pad.right, yPos); ctx.stroke();
+      ctx.fillStyle = '#718196'; ctx.fillText(currency(value), pad.left - 9, yPos);
+    }
+    const ticks = Math.min(5, bars.length);
+    for (let i = 0; i < ticks; i += 1) {
+      const index = Math.round(i * (bars.length - 1) / Math.max(1, ticks - 1));
+      const xPos = x(index);
+      ctx.strokeStyle = 'rgba(128,151,173,.08)'; ctx.beginPath();
+      ctx.moveTo(xPos, pad.top); ctx.lineTo(xPos, pad.top + plotHeight); ctx.stroke();
+      ctx.fillStyle = '#718196'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+      ctx.fillText(formatDateLabel(bars[index].timestamp, state.range), xPos, height - 20);
+    }
+
+    findOpeningMarkers(bars).forEach(function (marker, index) {
+      const markerX = x(marker.index);
+      ctx.save(); ctx.setLineDash([3, 5]); ctx.strokeStyle = 'rgba(241,185,110,.43)';
+      ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(markerX, pad.top);
+      ctx.lineTo(markerX, pad.top + plotHeight); ctx.stroke(); ctx.restore();
+      const markerY = y(marker.value);
+      ctx.beginPath(); ctx.arc(markerX, markerY, 4, 0, Math.PI * 2);
+      ctx.fillStyle = '#f1b96e'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = '#17212a'; ctx.stroke();
+      if (index === 0 || (width > 760 && index % 3 === 0)) {
+        ctx.fillStyle = '#d8b783'; ctx.font = '8px system-ui'; ctx.textAlign = 'left';
+        ctx.fillText('OPEN', Math.min(markerX + 6, width - 45), pad.top + 10);
+      }
+    });
+
+    const positive = bars[bars.length - 1].close >= bars[0].open;
+    const lineColor = positive ? '#42d6a2' : '#ff7a83';
+    const fill = ctx.createLinearGradient(0, pad.top, 0, pad.top + plotHeight);
+    fill.addColorStop(0, positive ? 'rgba(57,214,160,.20)' : 'rgba(255,114,125,.18)');
+    fill.addColorStop(1, 'rgba(15,25,35,0)');
+    ctx.beginPath();
+    bars.forEach(function (bar, index) { if (index === 0) ctx.moveTo(x(index), y(bar.close)); else ctx.lineTo(x(index), y(bar.close)); });
+    ctx.lineTo(x(bars.length - 1), pad.top + plotHeight); ctx.lineTo(x(0), pad.top + plotHeight);
+    ctx.closePath(); ctx.fillStyle = fill; ctx.fill();
+    ctx.beginPath();
+    bars.forEach(function (bar, index) { if (index === 0) ctx.moveTo(x(index), y(bar.close)); else ctx.lineTo(x(index), y(bar.close)); });
+    ctx.strokeStyle = lineColor; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke();
+    const last = bars[bars.length - 1];
+    ctx.beginPath(); ctx.arc(x(bars.length - 1), y(last.close), 3.5, 0, Math.PI * 2); ctx.fillStyle = lineColor; ctx.fill();
+    if (state.hoverIndex != null && bars[state.hoverIndex]) {
+      const bar = bars[state.hoverIndex]; const hoverX = x(state.hoverIndex); const hoverY = y(bar.close);
+      ctx.save(); ctx.setLineDash([3, 4]); ctx.strokeStyle = 'rgba(205,220,232,.38)';
+      ctx.beginPath(); ctx.moveTo(hoverX, pad.top); ctx.lineTo(hoverX, pad.top + plotHeight); ctx.stroke(); ctx.restore();
+      ctx.beginPath(); ctx.arc(hoverX, hoverY, 4, 0, Math.PI * 2); ctx.fillStyle = '#e9f1f7'; ctx.fill();
+    }
+  }
+
+  function showChartTooltip(index) {
+    const bar = state.chartBars[index];
+    if (!bar) return;
+    $('#chart-tooltip').innerHTML = '<strong>' + currency(bar.close) + '</strong><span>' +
+      escapeHtml(formatEtDate(bar.timestamp, true) + ' · ' + formatEtTime(bar.timestamp, false)) + '</span>';
+    $('#chart-tooltip').hidden = false;
+  }
+
+  function analyzeSpikes(bars) {
+    const groups = new Map();
+    bars.forEach(function (bar) {
+      if (!isRegularBar(bar)) return;
+      const dayKey = getEtParts(bar.timestamp).dayKey;
+      if (!groups.has(dayKey)) groups.set(dayKey, []);
+      groups.get(dayKey).push(bar);
+    });
+    const samples = [];
+    groups.forEach(function (dayBars, dayKey) {
+      dayBars.sort(function (a, b) { return a.timestamp - b.timestamp; });
+      if (dayBars.length < 2) return;
+      let best = null;
+      for (let index = 1; index < dayBars.length; index += 1) {
+        const previous = dayBars[index - 1];
+        const current = dayBars[index];
+        if (!previous.close || !current.close) continue;
+        const move = (current.close - previous.close) / previous.close * 100;
+        if (!best || move > best.move) best = { move: move, timestamp: current.timestamp };
+      }
+      if (best && best.move > 0) samples.push({ dayKey: dayKey, timestamp: best.timestamp, move: best.move });
+    });
+    samples.sort(function (a, b) { return a.timestamp - b.timestamp; });
+    return samples;
+  }
+
+  function renderSpikeAnalysis() {
+    const samples = state.spikeSamples;
+    if (!samples.length) {
+      $('#spike-time').innerHTML = '—<small></small>';
+      $('#spike-subline').textContent = 'No positive five-minute moves found in the available sample.';
+      $('#spike-average-move').textContent = '—'; $('#spike-samples').textContent = '0';
+      $('#spike-confidence').textContent = 'NO SAMPLE';
+      $('#spike-list').innerHTML = '<div class="empty-inline">Try again during or after a trading session when intraday bars are available.</div>';
+      $('#spike-meter-fill').style.width = '0%';
+      return;
+    }
+    const averageMinute = samples.reduce(function (total, sample) {
+      return total + getEtParts(sample.timestamp).minuteOfDay;
+    }, 0) / samples.length;
+    const roundedMinute = Math.round(averageMinute);
+    const hour24 = Math.floor(roundedMinute / 60);
+    const minute = roundedMinute % 60;
+    const ampm = hour24 >= 12 ? 'PM' : 'AM';
+    const hour12 = hour24 % 12 || 12;
+    const timeText = hour12 + ':' + String(minute).padStart(2, '0');
+    const averageMove = samples.reduce(function (total, sample) { return total + sample.move; }, 0) / samples.length;
+    const confidence = samples.length >= 15 ? 'GOOD SAMPLE' : samples.length >= 8 ? 'MODERATE' : 'LIMITED SAMPLE';
+    const marketMinutes = Math.max(0, Math.min(390, roundedMinute - 570));
+    $('#spike-time').innerHTML = escapeHtml(timeText) + '<small>' + ampm + '</small>';
+    $('#spike-subline').textContent = 'Average time of the strongest 5-minute rise';
+    $('#spike-average-move').textContent = '+' + averageMove.toFixed(2) + '%';
+    $('#spike-samples').textContent = String(samples.length);
+    $('#spike-confidence').textContent = confidence;
+    $('#spike-meter-fill').style.width = (marketMinutes / 390 * 100).toFixed(1) + '%';
+    $('#spike-list').innerHTML = samples.slice().reverse().slice(0, 8).map(function (sample) {
+      return '<div class="spike-row"><span class="spike-day">' + escapeHtml(formatEtDate(sample.timestamp, false)) +
+        '</span><span class="spike-detail"><time>' + escapeHtml(formatEtTime(sample.timestamp, false)) +
+        '</time><em>+' + sample.move.toFixed(2) + '%</em></span></div>';
+    }).join('');
+  }
+
+  async function loadSpikeAnalysis() {
+    const symbol = state.selected;
+    $('#spike-time').innerHTML = '—<small></small>';
+    $('#spike-subline').textContent = 'Analyzing recent sessions…';
+    $('#spike-list').innerHTML = '<div class="empty-inline">Loading historical intraday bars…</div>';
+    const cached = state.spikeCache[symbol];
+    if (cached && Date.now() - cached.time < 15 * 60 * 1000) {
+      state.spikeSamples = cached.samples; renderSpikeAnalysis(); return;
+    }
+    try {
+      const payload = await getChart(symbol, '1mo', '5m');
+      if (state.selected !== symbol) return;
+      const samples = analyzeSpikes(payload.bars);
+      state.spikeSamples = samples;
+      state.spikeCache[symbol] = { time: Date.now(), samples: samples };
+      renderSpikeAnalysis();
+    } catch (error) {
+      if (state.selected !== symbol) return;
+      state.spikeSamples = [];
+      $('#spike-time').innerHTML = '—<small></small>';
+      $('#spike-subline').textContent = 'Could not calculate this pattern.';
+      $('#spike-list').innerHTML = '<div class="empty-inline">' + escapeHtml(error.message || 'Intraday history is unavailable.') + '</div>';
+      $('#spike-confidence').textContent = 'UNAVAILABLE';
+      $('#spike-samples').textContent = '—'; $('#spike-average-move').textContent = '—';
+    }
+  }
+
+  async function loadSelectedInstrument() {
+    state.spikeSamples = [];
+    renderQuoteHeader(); renderSpikeAnalysis();
+    await Promise.all([loadChart(), loadSpikeAnalysis()]);
+  }
+
+  function setSelected(symbol) {
+    if (!validSymbol(symbol)) return;
+    state.selected = symbol;
+    if (!state.watchlist.includes(symbol)) {
+      if (state.watchlist.length >= 15) state.watchlist.shift();
+      state.watchlist.push(symbol); saveWatchlist();
+    }
+    renderWatchlist(); renderTickerStrip(); loadSelectedInstrument(); refreshQuotes();
+    document.querySelectorAll('[data-nav]').forEach(function (item) {
+      item.classList.toggle('active', item.dataset.nav === 'market');
+    });
+  }
+
+  function addSymbol(symbol, name) {
+    const normalized = String(symbol || '').trim().toUpperCase();
+    if (!validSymbol(normalized)) { showToast('Enter a valid stock ticker.'); return; }
+    if (state.watchlist.includes(normalized)) {
+      setSelected(normalized); showToast(normalized + ' is already in your watchlist.'); return;
+    }
+    if (state.watchlist.length >= 15) {
+      showToast('Watchlist limit reached (15). Remove a ticker before adding another.'); return;
+    }
+    if (name) COMPANY_NAMES[normalized] = name;
+    state.watchlist.push(normalized); saveWatchlist(); setSelected(normalized);
+    showToast(normalized + ' added to your watchlist.');
+  }
+
+  function removeSymbol(symbol) {
+    state.watchlist = state.watchlist.filter(function (item) { return item !== symbol; });
+    delete state.quotes[symbol]; saveWatchlist();
+    if (!state.watchlist.length) {
+      state.watchlist.push('AAPL'); state.selected = 'AAPL'; saveWatchlist(); loadSelectedInstrument();
+    } else if (state.selected === symbol) {
+      state.selected = state.watchlist[0]; loadSelectedInstrument();
+    }
+    renderWatchlist(); renderTickerStrip(); refreshQuotes();
+    showToast(symbol + ' removed from your watchlist.');
+  }
+
+  async function searchStocks(query) {
+    const token = ++state.searchToken;
+    const url = API_ROOT + '/v1/finance/search?q=' + encodeURIComponent(query) + '&quotesCount=8&newsCount=0';
+    try {
+      const data = await fetchJson(url);
+      if (token !== state.searchToken) return [];
+      const results = (data.quotes || []).filter(function (item) {
+        return item.symbol && (item.quoteType === 'EQUITY' || item.quoteType === 'ETF');
+      }).slice(0, 7);
+      renderSearchResults(results); return results;
+    } catch (error) {
+      if (token === state.searchToken) {
+        $('#search-results').innerHTML = '<div class="empty-inline">Search is temporarily unavailable. Try a ticker symbol.</div>';
+        $('#search-results').hidden = false;
+      }
+      return [];
+    }
+  }
+
+  function renderSearchResults(results) {
+    const container = $('#search-results');
+    if (!results.length) container.innerHTML = '<div class="empty-inline">No matching stocks found.</div>';
+    else {
+      container.innerHTML = results.map(function (item) {
+        const symbol = escapeHtml(item.symbol);
+        const name = escapeHtml(item.shortname || item.longname || item.symbol);
+        const exchange = escapeHtml(item.exchDisp || item.exchange || 'US');
+        return '<button class="search-result" type="button" data-search-symbol="' + symbol +
+          '" data-search-name="' + name + '"><span><strong>' + symbol + '</strong><small>' + name +
+          '</small></span><em>' + exchange + '</em></button>';
+      }).join('');
+    }
+    container.hidden = false;
+  }
+
+  function closeSearchResults() { $('#search-results').hidden = true; }
+
+  async function submitSearch() {
+    const input = $('#stock-search');
+    const query = input.value.trim();
+    if (!query) return;
+    const normalized = query.toUpperCase();
+    if (validSymbol(normalized) && query === normalized) {
+      addSymbol(normalized); input.value = ''; closeSearchResults(); return;
+    }
+    const results = await searchStocks(query);
+    if (results.length) addSymbol(results[0].symbol, results[0].shortname || results[0].longname);
+    else if (validSymbol(normalized)) addSymbol(normalized);
+    input.value = ''; closeSearchResults();
+  }
+
+  function bindEvents() {
+    $('#search-form').addEventListener('submit', function (event) {
+      event.preventDefault(); submitSearch();
+    });
+    $('#stock-search').addEventListener('input', function (event) {
+      const query = event.target.value.trim();
+      clearTimeout(state.searchTimer);
+      if (!query) { closeSearchResults(); return; }
+      state.searchTimer = setTimeout(function () { searchStocks(query); }, 250);
+    });
+    $('#search-results').addEventListener('click', function (event) {
+      const button = event.target.closest('[data-search-symbol]');
+      if (!button) return;
+      addSymbol(button.dataset.searchSymbol, button.dataset.searchName);
+      $('#stock-search').value = ''; closeSearchResults();
+    });
+    document.addEventListener('click', function (event) {
+      if (!event.target.closest('.search-wrap')) closeSearchResults();
+      const selectButton = event.target.closest('[data-select-symbol]');
+      if (selectButton) { setSelected(selectButton.dataset.selectSymbol); return; }
+      const removeButton = event.target.closest('[data-remove-symbol]');
+      if (removeButton) removeSymbol(removeButton.dataset.removeSymbol);
+    });
+    document.querySelectorAll('.range-button').forEach(function (button) {
+      button.addEventListener('click', function () {
+        if (state.range === button.dataset.range) return;
+        state.range = button.dataset.range;
+        document.querySelectorAll('.range-button').forEach(function (item) {
+          item.classList.toggle('active', item === button);
+        });
+        loadChart();
+      });
+    });
+    $('#refresh-button').addEventListener('click', async function () {
+      const button = $('#refresh-button');
+      button.disabled = true; button.textContent = 'Refreshing…';
+      await refreshQuotes();
+      button.disabled = false;
+      button.innerHTML = '<span class="refresh-symbol">↻</span> Refresh quotes';
+      showToast('Watchlist quotes refreshed.');
+    });
+    const canvas = $('#price-chart');
+    canvas.addEventListener('mousemove', function (event) {
+      if (state.chartBars.length < 2) return;
+      const rect = canvas.getBoundingClientRect();
+      const leftPad = 57; const rightPad = 15;
+      const chartWidth = rect.width - leftPad - rightPad;
+      const localX = event.clientX - rect.left - leftPad;
+      const index = Math.max(0, Math.min(state.chartBars.length - 1,
+        Math.round(localX / chartWidth * (state.chartBars.length - 1))));
+      state.hoverIndex = index; showChartTooltip(index); drawChart();
+    });
+    canvas.addEventListener('mouseleave', function () {
+      state.hoverIndex = null; $('#chart-tooltip').hidden = true; drawChart();
+    });
+    document.querySelectorAll('[data-nav]').forEach(function (link) {
+      link.addEventListener('click', function () {
+        document.querySelectorAll('[data-nav]').forEach(function (item) {
+          item.classList.toggle('active', item === link);
+        });
+      });
+    });
+    window.addEventListener('resize', drawChart);
+  }
+
+  function startClock() {
+    updateMarketClock(null);
+    setInterval(function () { updateMarketClock(null); }, 1000);
+  }
+
+  async function init() {
+    bindEvents(); startClock(); renderWatchlist(); renderTickerStrip();
+    await Promise.all([refreshQuotes(), loadSelectedInstrument()]);
+    state.refreshTimer = setInterval(function () {
+      refreshQuotes();
+      if (state.range === '1d') loadChart();
+    }, 60000);
+  }
+
+  document.addEventListener('DOMContentLoaded', init);
+})();
