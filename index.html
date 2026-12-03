@@ -58,7 +58,7 @@
   </div>
   <p class="action-session" id="action-session">Waiting for session price range</p>
   <small class="action-samples" id="action-samples">Historical sample: —</small>
-  <p class="action-disclaimer">Heuristic comparison, not a prediction or personalized financial advice. It compares today's low/high against the average historical five-minute plummet/spike percentages from the session open. Both thresholds hit means HOLD / mixed signal. Verify trend, volume, news, and risk independently.</p>
+  <p class="action-disclaimer">Heuristic comparison, not a prediction or personalized financial advice. It compares today's low/high against the average historical five-minute plummet/spike percentages from the session open. Both thresholds hit means HOLD / mixed signal. Verify trend, volume, news, and risk independently. Strong signals require 1.5× the historical average move; conflicting buy and sell triggers produce HOLD.</p>
   <section class="longterm-panel" aria-label="Long-term price history assessment">
     <div class="longterm-heading"><div><div class="panel-kicker">MULTI-YEAR PRICE REVIEW</div><h3>Long-term investment screen</h3></div><span class="analysis-tag">UP TO 10 YEARS</span></div>
     <div class="longterm-result"><strong class="longterm-verdict wait" id="longterm-verdict">WAIT</strong><span id="longterm-reason">Loading historical prices…</span></div>
@@ -92,8 +92,9 @@
 </section>
 
 <section class="lower-grid">
+<article class="panel fluctuation-panel" id="fluctuation-panel"><div class="panel-header"><div><div class="panel-kicker">BIGGEST DAILY PRICE MOVES</div><h2>Most highly fluctuating stocks</h2><p class="panel-subtitle">Top 8 watchlist stocks ranked by today's high–low dollar difference.</p></div><span class="analysis-tag">DAILY RANGE</span></div><div id="fluctuation-leaders"><div class="empty-inline">Loading daily price ranges…</div></div><div class="table-footnote">Ranked by absolute dollar spread (daily high minus daily low). Percentage of session open is shown to help compare differently priced stocks. Only companies in your watchlist are included.</div></article>
 <article class="panel watchlist-panel" id="watchlist-panel"><div class="panel-header"><div><div class="panel-kicker">SAVED INSTRUMENTS</div><h2>My watchlist <span class="count-chip" id="watchlist-count">0</span></h2></div><button class="text-button" id="refresh-button" type="button"><span class="refresh-symbol">↻</span> Refresh quotes</button></div>
-<div class="table-wrap"><table><thead><tr><th>COMPANY / TICKER</th><th>LAST PRICE</th><th>CHANGE</th><th>DAY RANGE</th><th>AVG SPIKE TIME</th><th>AVG PLUMMET TIME</th><th>TODAY SIGNAL</th><th>LONG-TERM</th><th></th></tr></thead><tbody id="watchlist-body"><tr><td colspan="9" class="table-empty">Loading watchlist…</td></tr></tbody></table></div><div class="table-footnote"><span class="footnote-dot"></span>Each company gets its own daily signal and long-term price-history screen (1, 2, 3, 5, and 10 years).</div></article>
+<div class="table-wrap"><table><thead><tr><th>COMPANY / TICKER</th><th>LAST PRICE</th><th>CHANGE</th><th>DAY RANGE</th><th>AVG SPIKE TIME</th><th>AVG PLUMMET TIME</th><th>TODAY SIGNAL</th><th>LONG-TERM</th><th></th></tr></thead><tbody id="watchlist-body"><tr><td colspan="9" class="table-empty">Loading watchlist…</td></tr></tbody></table></div><div class="table-footnote"><span class="footnote-dot"></span>Each company gets its own daily signal, long-term price-history screen, and high/low fluctuation ranking.</div></article>
 <article class="panel activity-panel"><div class="panel-header"><div><div class="panel-kicker">SESSION TIMING</div><h2>Market session guide</h2></div><span class="timezone-chip">US · ET</span></div>
 <div class="session-timeline">
 <div class="session-row"><span class="session-time">4:00 AM</span><div class="session-track"><i class="session-segment pre"></i></div><span class="session-name">Pre-market begins*</span></div>
