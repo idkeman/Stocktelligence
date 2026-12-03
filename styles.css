@@ -137,3 +137,7 @@ button.fluctuation-row:hover{background:rgba(100,140,180,.09)}
 .company-news-title:hover{color:#75d8b4;text-decoration:underline}
 .company-news-disclaimer{margin:12px 0 0;padding-top:10px;border-top:1px solid #263442;color:#718397;font-size:8px;line-height:1.55}
 @media(max-width:660px){.company-news-heading{flex-direction:column}.company-news-actions{justify-content:flex-start}.company-news-list{grid-template-columns:1fr}}
+
+/* Market-wide fluctuation scan controls */
+.fluctuation-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+@media(max-width:660px){.fluctuation-controls{justify-content:flex-start}}
