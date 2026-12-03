@@ -119,14 +119,74 @@
     state.toastTimer = setTimeout(function () { toast.classList.remove('show'); }, 3200);
   }
 
-  async function fetchJson(url) {
-    const response = await fetch(url, { cache: 'no-store', credentials: 'omit' });
-    if (!response.ok) throw new Error('Market data request failed (' + response.status + ').');
-    const data = await response.json();
-    if (data && data.chart && data.chart.error) {
-      throw new Error(data.chart.error.description || 'The market data provider returned an error.');
+  // Limit concurrent Yahoo/proxy requests. Bursting 10+ requests during startup
+  // can trigger upstream throttling and make every dashboard panel appear empty.
+  const MAX_CONCURRENT_REQUESTS = 3;
+  let activeRequests = 0;
+  const requestQueue = [];
+
+  function scheduleRequest(task) {
+    return new Promise(function (resolve, reject) {
+      requestQueue.push({ task: task, resolve: resolve, reject: reject });
+      drainRequestQueue();
+    });
+  }
+
+  function drainRequestQueue() {
+    while (activeRequests < MAX_CONCURRENT_REQUESTS && requestQueue.length) {
+      const item = requestQueue.shift();
+      activeRequests += 1;
+      Promise.resolve().then(item.task).then(item.resolve, item.reject).finally(function () {
+        activeRequests -= 1;
+        drainRequestQueue();
+      });
     }
-    return data;
+  }
+
+  function wait(milliseconds) {
+    return new Promise(function (resolve) { setTimeout(resolve, milliseconds); });
+  }
+
+  async function fetchJson(url) {
+    return scheduleRequest(async function () {
+      let lastError;
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        const controller = new AbortController();
+        const timeout = setTimeout(function () { controller.abort(); }, 20000);
+        try {
+          const response = await fetch(url, {
+            cache: 'no-store',
+            credentials: 'omit',
+            signal: controller.signal
+          });
+          const corsError = response.headers.get('X-Cors-Error');
+          const body = await response.json().catch(function () { return null; });
+          if (!response.ok) {
+            const detail = corsError || (body && body.chart && body.chart.error && body.chart.error.description);
+            const error = new Error(detail || ('Market data request failed (' + response.status + ').'));
+            error.status = response.status;
+            throw error;
+          }
+          if (!body) throw new Error('The market data service returned an empty or invalid JSON response.');
+          if (body.chart && body.chart.error) {
+            throw new Error(body.chart.error.description || 'The market data provider returned an error.');
+          }
+          return body;
+        } catch (error) {
+          lastError = error;
+          const retryable = error.name === 'AbortError' || error.status === 429 || error.status >= 500 ||
+            /failed to fetch|network|timeout|temporarily unavailable/i.test(error.message || '');
+          if (!retryable || attempt === 2) break;
+        } finally {
+          clearTimeout(timeout);
+        }
+        await wait(500 * Math.pow(2, attempt));
+      }
+      if (lastError && lastError.name === 'AbortError') {
+        throw new Error('Market data request timed out after 20 seconds. The data relay or provider may be unavailable.');
+      }
+      throw lastError || new Error('Market data request failed.');
+    });
   }
 
   async function getChart(symbol, range, interval) {
@@ -303,34 +363,38 @@
   async function refreshQuotes() {
     if (state.quoteRefreshInFlight || document.hidden) return;
     state.quoteRefreshInFlight = true;
-    const symbols = Array.from(new Set(state.watchlist.concat([state.selected])));
-    const results = await Promise.all(symbols.map(async function (symbol) {
-      try {
-        const payload = await getChart(symbol, '1d', '1m');
-        state.quotes[symbol] = normalizeQuote(symbol, payload);
-        delete state.quoteErrors[symbol];
-        return { symbol: symbol, meta: payload.meta };
-      } catch (error) {
-        state.quoteErrors[symbol] = error.message || 'Quote unavailable';
-        return { symbol: symbol, error: true };
+    try {
+      const symbols = Array.from(new Set(state.watchlist.concat([state.selected])));
+      const results = await Promise.all(symbols.map(async function (symbol) {
+        try {
+          const payload = await getChart(symbol, '1d', '1m');
+          state.quotes[symbol] = normalizeQuote(symbol, payload);
+          delete state.quoteErrors[symbol];
+          return { symbol: symbol, meta: payload.meta };
+        } catch (error) {
+          state.quoteErrors[symbol] = error.message || 'Quote unavailable';
+          return { symbol: symbol, error: true };
+        }
+      }));
+      state.lastUpdated = Date.now();
+      const selectedResult = results.find(function (result) { return result.symbol === state.selected && !result.error; });
+      renderQuoteHeader();
+      renderWatchlist();
+      renderTickerStrip();
+      updateMarketClock(selectedResult ? selectedResult.meta : null);
+      updateLastUpdated();
+      const connected = results.some(function (result) { return !result.error; });
+      $('#connection-dot').classList.toggle('connected', connected);
+      $('#connection-label').textContent = connected ? 'Market data connected' : 'Market data unavailable';
+      $('#footer-feed-status').textContent = connected ?
+        'Last update ' + formatEtTime(state.lastUpdated, false) + ' ET' :
+        'Feed connection failed · ' + (state.quoteErrors[state.selected] || 'Check your connection');
+      if (state.quoteErrors[state.selected] && !connected) {
+        $('#quote-context').textContent = 'Feed unavailable: ' + state.quoteErrors[state.selected];
       }
-    }));
-    state.lastUpdated = Date.now();
-    const selectedResult = results.find(function (result) { return result.symbol === state.selected && !result.error; });
-    renderQuoteHeader();
-    renderWatchlist();
-    renderTickerStrip();
-    updateMarketClock(selectedResult ? selectedResult.meta : null);
-    updateLastUpdated();
-    const connected = results.some(function (result) { return !result.error; });
-    $('#connection-dot').classList.toggle('connected', connected);
-    $('#connection-label').textContent = connected ? 'Market data connected' : 'Market data unavailable';
-    $('#footer-feed-status').textContent = connected ?
-      'Last update ' + formatEtTime(state.lastUpdated, false) + ' ET' : 'Feed connection failed';
-    if (state.quoteErrors[state.selected] && !connected) {
-      $('#quote-context').textContent = 'Feed unavailable: ' + state.quoteErrors[state.selected];
+    } finally {
+      state.quoteRefreshInFlight = false;
     }
-    state.quoteRefreshInFlight = false;
   }
 
   async function loadChart() {
