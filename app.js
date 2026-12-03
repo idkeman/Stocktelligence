@@ -412,7 +412,7 @@
       symbol: symbol, time: Date.now(), currentPrice: currentPrice,
       comparisons: comparisons, positive: positive, available: valid.length,
       verdict: verdict, reason: reason, maxDrawdown: maxDrawdown,
-      historyStart: ordered.length ? ordered[0].timestamp : null
+      historyStart: ordered.length ? ordered[0].timestamp : null, bars: bars
     };
   }
 
@@ -450,8 +450,9 @@
       return { verdict: 'WAIT', reason: 'Waiting for the latest price.', comparisons: [] };
     }
     if (!cached || cached.currentPrice !== quote.price) {
-      return cached ? Object.assign({}, cached, { currentPrice: quote.price }) :
-        { verdict: 'WAIT', reason: 'Loading up to 10 years of monthly price history.', comparisons: [] };
+      return cached && cached.bars ? analyzeLongTermHistory(symbol, cached.bars, quote.price) :
+        (cached ? Object.assign({}, cached, { currentPrice: quote.price }) :
+          { verdict: 'WAIT', reason: 'Loading up to 10 years of monthly price history.', comparisons: [] });
     }
     return cached;
   }
