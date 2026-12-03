@@ -461,6 +461,8 @@
 
   function analyzeSpikes(bars) {
     const groups = new Map();
+    const currentEt = getEtParts(Date.now());
+    const currentSessionIncomplete = currentEt.minuteOfDay < 960;
     bars.forEach(function (bar) {
       if (!isRegularBar(bar)) return;
       const dayKey = getEtParts(bar.timestamp).dayKey;
@@ -469,6 +471,7 @@
     });
     const samples = [];
     groups.forEach(function (dayBars, dayKey) {
+      if (currentSessionIncomplete && dayKey === currentEt.dayKey) return;
       dayBars.sort(function (a, b) { return a.timestamp - b.timestamp; });
       if (dayBars.length < 2) return;
       let best = null;
@@ -478,7 +481,7 @@
         if (!previous.close || !current.close) continue;
         if (current.timestamp - previous.timestamp > 5 * 60 * 1000) continue;
         const move = (current.close - previous.close) / previous.close * 100;
-        if (!best || move > best.move) best = { move: move, timestamp: current.timestamp };
+        if (!best || move > best.move) best = { move: move, timestamp: current.timestamp + 5 * 60 * 1000 };
       }
       if (best && best.move > 0) samples.push({ dayKey: dayKey, timestamp: best.timestamp, move: best.move });
     });
