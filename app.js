@@ -803,6 +803,8 @@
     if (state.selected !== symbol) return;
     state.spikeSamples = entry.samples;
     state.plummetSamples = entry.plummetSamples || [];
+    renderWatchlist();
+    renderSelectedActionSignal();
     if (entry.unavailable) {
       $('#spike-time').innerHTML = '—<small></small>';
       $('#spike-subline').textContent = 'Could not calculate this pattern.';
