@@ -11,6 +11,7 @@ A static stock-market research dashboard for GitHub Pages.
 - Daily spike-time and plummet-time analysis, refreshed every five minutes while the page is visible.
 - Company/ticker search and a locally saved watchlist.
 - Average daily spike-time estimates for every ticker in the watchlist, plus a detailed view for the selected stock.
+- Per-company BUY / SELL / HOLD signals that compare the latest regular-session low/high against that company's average historical five-minute plummet/spike percentages. Both triggers reached produces a mixed HOLD; at least five completed sessions per pattern are required.
 - Buy-watch and sell-watch timing windows centered on the selected stock's average daily plummet and spike times. Each window spans 30 minutes and requires at least five completed sessions; the dashboard reports the sample count and current window status.
 
 ## Deploy
