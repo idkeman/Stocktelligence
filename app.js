@@ -26,7 +26,8 @@
     spikeCache: Object.create(null), spikePromises: Object.create(null), longTermCache: Object.create(null), longTermPromises: Object.create(null), chartToken: 0, searchToken: 0,
     searchTimer: null, refreshTimer: null, chartRefreshTimer: null, spikeRefreshTimer: null, toastTimer: null,
     quoteRefreshInFlight: false,
-    lastUpdated: null, hoverIndex: null
+    lastUpdated: null, hoverIndex: null,
+    newsCache: Object.create(null), newsPromises: Object.create(null), newsRefreshTimer: null, newsToken: 0
   };
 
   function validSymbol(symbol) { return /^[A-Z][A-Z0-9.-]{0,9}$/.test(symbol); }
@@ -189,6 +190,88 @@
     });
   }
 
+  function formatNewsAge(timestamp) {
+    if (!Number.isFinite(timestamp)) return 'Time unavailable';
+    const age = Math.max(0, Date.now() - timestamp);
+    if (age < 60 * 60 * 1000) return Math.max(1, Math.floor(age / 60000)) + ' min ago';
+    if (age < 24 * 60 * 60 * 1000) return Math.floor(age / 3600000) + ' hr ago';
+    return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(timestamp));
+  }
+
+  function renderCompanyNews() {
+    const root = $('#company-news-list');
+    const status = $('#company-news-status');
+    const cached = state.newsCache[state.selected];
+    if (!root || !status) return;
+    if (!cached) {
+      root.innerHTML = '<div class="empty-inline">Loading recent company headlines…</div>';
+      status.textContent = 'Connecting to news feed';
+      return;
+    }
+    status.textContent = cached.updatedAt ? 'Updated ' + formatNewsAge(cached.updatedAt) : 'News feed unavailable';
+    if (cached.error && !cached.items.length) {
+      root.innerHTML = '<div class="empty-inline">Could not load news: ' + escapeHtml(cached.error) + '</div>';
+      return;
+    }
+    if (!cached.items.length) {
+      root.innerHTML = '<div class="empty-inline">No recent headlines found for ' + escapeHtml(state.selected) + '.</div>';
+      return;
+    }
+    root.innerHTML = cached.items.map(function (item) {
+      const published = item.publishedAt ? formatNewsAge(item.publishedAt) : 'Publication time unavailable';
+      return '<article class="company-news-item"><div class="company-news-meta"><span>' +
+        escapeHtml(item.publisher || 'News source') + '</span><time>' + escapeHtml(published) +
+        '</time></div><a class="company-news-title" href="' + escapeHtml(item.url) +
+        '" target="_blank" rel="noopener noreferrer">' + escapeHtml(item.title) +
+        '</a></article>';
+    }).join('');
+  }
+
+  async function loadCompanyNews(force) {
+    const symbol = state.selected;
+    if (!symbol || document.hidden) return;
+    const cached = state.newsCache[symbol];
+    if (!force && cached && cached.updatedAt && Date.now() - cached.updatedAt < 5 * 60 * 1000) {
+      renderCompanyNews();
+      return;
+    }
+    if (state.newsPromises[symbol]) return state.newsPromises[symbol];
+    const token = ++state.newsToken;
+    renderCompanyNews();
+    const request = (async function () {
+      try {
+        const url = API_ROOT + '/v1/finance/search?q=' + encodeURIComponent(symbol) +
+          '&newsCount=10&quotesCount=0';
+        const data = await fetchJson(url);
+        const items = (Array.isArray(data.news) ? data.news : []).map(function (item) {
+          const rawTime = Number(item.providerPublishTime);
+          const link = item.link || (item.canonicalUrl && item.canonicalUrl.url);
+          return {
+            title: String(item.title || '').trim(),
+            publisher: String(item.publisher || '').trim(),
+            url: typeof link === 'string' ? link : '',
+            publishedAt: Number.isFinite(rawTime) && rawTime > 0 ? rawTime * 1000 : NaN
+          };
+        }).filter(function (item) {
+          return item.title && /^https:\/\//i.test(item.url);
+        }).slice(0, 10);
+        state.newsCache[symbol] = { items: items, updatedAt: Date.now(), error: '' };
+      } catch (error) {
+        const previous = state.newsCache[symbol];
+        state.newsCache[symbol] = {
+          items: previous && previous.items ? previous.items : [],
+          updatedAt: previous && previous.updatedAt ? previous.updatedAt : 0,
+          error: error.message || 'News service unavailable'
+        };
+      } finally {
+        delete state.newsPromises[symbol];
+        if (state.selected === symbol && token === state.newsToken) renderCompanyNews();
+      }
+    })();
+    state.newsPromises[symbol] = request;
+    return request;
+  }
+
   async function getChart(symbol, range, interval) {
     const url = API_ROOT + '/v8/finance/chart/' + encodeURIComponent(symbol) +
       '?range=' + encodeURIComponent(range) + '&interval=' + encodeURIComponent(interval) +
@@ -267,6 +350,9 @@
     const name = quote ? quote.name : (COMPANY_NAMES[state.selected] || state.selected);
     $('#chart-title').textContent = name;
     $('#selected-symbol').textContent = state.selected;
+    const newsSymbol = $('#company-news-symbol');
+    if (newsSymbol) newsSymbol.textContent = state.selected;
+    renderCompanyNews();
     $('#selected-avatar').textContent = state.selected.slice(0, 1);
     $('#selected-exchange').textContent = quote ? quote.exchange : 'US MARKET';
     if (!quote || !Number.isFinite(quote.price)) {
@@ -1074,7 +1160,7 @@
     state.spikeSamples = [];
     state.plummetSamples = [];
     renderQuoteHeader(); renderSpikeAnalysis();
-    await Promise.all([loadChart(), loadSpikeAnalysis()]);
+    await Promise.all([loadChart(), loadSpikeAnalysis(), loadCompanyNews(false)]);
   }
 
   function setSelected(symbol) {
@@ -1200,6 +1286,7 @@
         loadChart();
       });
     });
+    $('#company-news-refresh').addEventListener('click', function () { loadCompanyNews(true); });
     $('#refresh-button').addEventListener('click', async function () {
       const button = $('#refresh-button');
       button.disabled = true; button.textContent = 'Refreshing…';
@@ -1236,6 +1323,7 @@
         loadChart();
         refreshSpikePatterns();
         refreshLongTermHistory(false);
+        loadCompanyNews(false);
       }
     });
   }
@@ -1263,6 +1351,9 @@
     state.longTermRefreshTimer = setInterval(function () {
       if (!document.hidden) refreshLongTermHistory(true);
     }, 24 * 60 * 60 * 1000);
+    state.newsRefreshTimer = setInterval(function () {
+      if (!document.hidden) loadCompanyNews(true);
+    }, 5 * 60 * 1000);
   }
 
   document.addEventListener('DOMContentLoaded', init);
