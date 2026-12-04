@@ -45,3 +45,16 @@ The selected-company news panel requests up to ten headlines from Yahoo Finance'
 ## Market-wide fluctuation scanner
 
 The fluctuation leaderboard is no longer limited to the saved watchlist. It combines multiple Yahoo Finance US equity screeners (`most_actives`, `small_cap_gainers`, `day_gainers`, `day_losers`, and `aggressive_small_caps`), deduplicates symbols, and ranks available daily high-minus-low dollar ranges. Each predefined Yahoo screener returns at most 250 results, so this is a broad market scan rather than a guarantee that every US-listed security is included. It refreshes every five minutes while the page is visible and can be refreshed manually. Results depend on Yahoo Finance and the public CORS relay.
+
+
+## Daily high/low percentages
+
+The selected quote view shows the daily high and low as prices and percentages relative to the regular-session open. Percentages are labelled "from open" and are unavailable if a valid open is missing.
+
+## Paired spike/plummet outlook
+
+Spike and plummet timing cards are displayed side by side. Each includes its corresponding sell-watch or buy-watch window and the historical average size of the largest daily five-minute move. These are descriptive historical measurements, not forecasts.
+
+## Market news catalyst monitor
+
+The market headline monitor scans up to 12 symbols from the broad-market fluctuation leaders and up to 4 watchlist names. It screens Yahoo Finance headlines from the past seven days into potential positive, potential negative, or unclear/mixed categories using keyword rules, collapses duplicate titles, and shows publisher links and publication ages. It refreshes approximately every five minutes while the page is visible. It is not AI sentiment analysis: keyword rules can miss context or misclassify rumors, allegations, sarcasm, and mixed reports. Coverage is limited to the scanned symbols; categories are research prompts, not buy/sell recommendations.
