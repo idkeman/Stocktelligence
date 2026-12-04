@@ -21,7 +21,7 @@
   const $ = function (selector) { return document.querySelector(selector); };
   const state = {
     selected: 'AAPL', range: '1d', watchlist: loadWatchlist(),
-    quotes: Object.create(null), quoteErrors: Object.create(null),
+    quotes: Object.create(null), quoteErrors: Object.create(null), tickerPulseSymbols: loadTickerPulseSymbols(),
     chartBars: [], chartMeta: null, spikeSamples: [], plummetSamples: [],
     spikeCache: Object.create(null), spikePromises: Object.create(null), longTermCache: Object.create(null), longTermPromises: Object.create(null), chartToken: 0, searchToken: 0,
     searchTimer: null, refreshTimer: null, chartRefreshTimer: null, spikeRefreshTimer: null, toastTimer: null,
@@ -46,6 +46,23 @@
     } catch (error) { console.warn('Could not read saved watchlist:', error); }
     return DEFAULT_WATCHLIST.slice();
   }
+
+  function loadTickerPulseSymbols() {
+    try { const stored = JSON.parse(localStorage.getItem('stocktelligence-ticker-pulse') || 'null'); if (Array.isArray(stored)) return Array.from(new Set(stored.map(function (v) { return String(v).trim().toUpperCase(); }).filter(validSymbol))).slice(0, 30); }
+    catch (error) { console.warn('Could not read ticker-strip symbols:', error); }
+    return [];
+  }
+  function saveTickerPulseSymbols() { try { localStorage.setItem('stocktelligence-ticker-pulse', JSON.stringify(state.tickerPulseSymbols)); } catch (error) { console.warn('Could not save ticker-strip symbols:', error); } }
+  function getTickerPulseSymbols() { return state.tickerPulseSymbols.length ? state.tickerPulseSymbols : state.watchlist.slice(0, 5); }
+  function addTickerPulseSymbol(raw) {
+    const symbol = String(raw || '').trim().toUpperCase();
+    if (!validSymbol(symbol)) { showToast('Enter a valid stock ticker symbol.'); return; }
+    const current = getTickerPulseSymbols();
+    if (current.includes(symbol)) { showToast(symbol + ' is already in your ticker strip.'); return; }
+    if (current.length >= 30) { showToast('Your Market Pulse ticker strip supports up to 30 companies.'); return; }
+    state.tickerPulseSymbols = current.concat(symbol); saveTickerPulseSymbols(); renderTickerStrip(); refreshQuotes(); showToast(symbol + ' added to your Market Pulse ticker strip.');
+  }
+  function removeTickerPulseSymbol(symbol) { state.tickerPulseSymbols = getTickerPulseSymbols().filter(function (item) { return item !== symbol; }); saveTickerPulseSymbols(); renderTickerStrip(); }
 
   function loadMarketPulseSymbols() {
     try {
@@ -642,7 +659,7 @@
   }
 
   async function refreshLongTermHistory(force) {
-    const symbols = Array.from(new Set(state.watchlist.concat([state.selected])));
+    const symbols = Array.from(new Set(state.watchlist.concat(getTickerPulseSymbols(), [state.selected])));
     await Promise.all(symbols.map(async function (symbol) {
       const quote = state.quotes[symbol];
       if (!quote || !Number.isFinite(quote.price)) return;
@@ -882,19 +899,17 @@
     finally { state.marketCatalystInFlight=false; renderMarketCatalysts(); }
   }
   function renderTickerStrip() {
-    const symbols = state.watchlist.slice(0, 5);
-    if (!symbols.length) {
-      $('#ticker-items').innerHTML = '<span class="ticker-placeholder">Add a company to start tracking.</span>';
-      return;
-    }
-    $('#ticker-items').innerHTML = symbols.map(function (symbol) {
+    const symbols = getTickerPulseSymbols();
+    const root = $('#ticker-items');
+    root.innerHTML = symbols.map(function (symbol) {
       const quote = state.quotes[symbol];
-      if (!quote) {
-        return '<button class="ticker-item" data-select-symbol="' + escapeHtml(symbol) + '" type="button"><strong>' + escapeHtml(symbol) + '</strong><span>Loading…</span></button>';
-      }
+      if (!quote) return '<button class="ticker-item" data-select-symbol="' + escapeHtml(symbol) + '" type="button"><strong>' + escapeHtml(symbol) + '</strong><span>Loading…</span></button>';
       const direction = quote.change > 0 ? 'up' : quote.change < 0 ? 'down' : '';
       return '<button class="ticker-item" data-select-symbol="' + escapeHtml(symbol) + '" type="button"><strong>' + escapeHtml(symbol) + '</strong><span>' + currency(quote.price) + '</span><span class="' + direction + '">' + signedPercent(quote.changePercent) + '</span></button>';
-    }).join('');
+    }).join('') || '<span class="ticker-placeholder">Add a company to start tracking.</span>';
+    const chips = $('#ticker-pulse-symbols'), count = $('#ticker-pulse-count');
+    if (chips) chips.innerHTML = symbols.map(function (symbol) { return '<span class="ticker-pulse-chip">' + escapeHtml(symbol) + '<button type="button" data-remove-ticker-pulse="' + escapeHtml(symbol) + '" aria-label="Remove ' + escapeHtml(symbol) + '">×</button></span>'; }).join('');
+    if (count) count.textContent = symbols.length + ' / 30';
   }
 
   function updateMarketClock(meta) {
@@ -1450,6 +1465,9 @@
     $('#company-news-refresh').addEventListener('click', function () { loadCompanyNews(true); });
     $('#fluctuation-refresh').addEventListener('click', function () { loadMarketFluctuationLeaders(true); });
     $('#market-news-refresh').addEventListener('click', function () { loadMarketCatalysts(true); });
+    $('#ticker-pulse-add').addEventListener('click', function () { const input = $('#ticker-pulse-input'); addTickerPulseSymbol(input.value); input.value = ''; });
+    $('#ticker-pulse-input').addEventListener('keydown', function (event) { if (event.key === 'Enter') { event.preventDefault(); $('#ticker-pulse-add').click(); } });
+    $('#ticker-pulse-symbols').addEventListener('click', function (event) { const button = event.target.closest('[data-remove-ticker-pulse]'); if (button) removeTickerPulseSymbol(button.dataset.removeTickerPulse); });
     $('#market-pulse-add').addEventListener('click', function () { const input = $('#market-pulse-input'); addMarketPulseSymbol(input.value); input.value = ''; });
     $('#market-pulse-input').addEventListener('keydown', function (event) { if (event.key === 'Enter') { event.preventDefault(); $('#market-pulse-add').click(); } });
     $('#market-pulse-symbols').addEventListener('click', function (event) { const button = event.target.closest('[data-remove-pulse-symbol]'); if (button) removeMarketPulseSymbol(button.dataset.removePulseSymbol); });
