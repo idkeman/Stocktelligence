@@ -172,3 +172,5 @@ button.fluctuation-row:hover{background:rgba(100,140,180,.09)}
 .catalyst-tag.negative{background:rgba(255,114,125,.13);color:#ff9299}
 .catalyst-tag.mixed{background:rgba(241,185,110,.13);color:#f1c47f}
 @media(max-width:720px){.spike-panel>.spike-time-card,.spike-panel>.plummet-time-card{width:100%;margin-right:0}.market-news-columns{grid-template-columns:1fr}}
+
+.market-news-mixed{margin-top:14px;padding-top:12px;border-top:1px solid #263442}.market-news-mixed h3{margin:0 0 9px;font-size:12px;color:#f1c47f}
