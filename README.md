@@ -4,19 +4,40 @@ A static stock-market research dashboard for GitHub Pages.
 
 ## Features
 
-- A saved watchlist with quote counters and price charts that automatically refresh every 30 seconds while the page is visible.
-- Market requests are queued with a three-request concurrency limit, a 20-second timeout, and retry/backoff handling for temporary provider failures.
+- A saved watchlist with quote counters and price charts that automatically refresh every 30 seconds
+  while the page is visible.
+- Market requests are queued with a three-request concurrency limit, a 20-second timeout, and
+  retry/backoff handling for temporary provider failures.
 - Interactive price charts for 1D, 5D, 1M, 3M, and 1Y ranges.
-- Market-open markers on charts, using the first bar of each trading session (NYSE core open: 9:30 AM Eastern Time).
-- Daily spike-time and plummet-time analysis, refreshed every five minutes while the page is visible.
+- Market-open markers on charts, using the first bar of each trading session (NYSE core open: 9:30
+  AM Eastern Time).
+- Daily spike-time and plummet-time analysis, refreshed every five minutes while the page is
+  visible.
 - Company/ticker search and a locally saved watchlist.
-- Average daily spike-time estimates for every ticker in the watchlist, plus a detailed view for the selected stock.
-- Per-company STRONG BUY / BUY / HOLD / SELL / STRONG SELL signals. Strong signals require the observed session extreme to reach at least 1.5 times the historical average five-minute spike/plummet move; simultaneous buy- and sell-side triggers remain HOLD.
-- A selected-company news feed showing up to ten recent Yahoo Finance headlines with publisher, publication time, and direct article links. It refreshes about every five minutes while the page is visible and reloads when the selected ticker changes.
-- A daily fluctuation leaderboard showing up to eight watchlist companies ranked by the dollar gap between today's high and low, with the gap as a percentage of session open for cross-price context.
-- Per-company BUY / SELL / HOLD signals that compare the latest regular-session low/high against that company's average historical five-minute plummet/spike percentages. Both triggers reached produces a mixed HOLD; at least five completed sessions per pattern are required.
-- A long-term price-history screen for every watchlist company, comparing the latest price with monthly closing prices approximately 1, 2, 3, 5, and 10 years earlier. It reports each period's percentage return, average monthly high and low, the average high-low spread per share and as a percentage, the current-price move to the average high/low, an illustrative $1,000 investment gain/loss at the average high, an overall positive/mixed/weak/wait screen, and the maximum observed drawdown across the available history. Long-range data is cached for 24 hours and refreshed daily.
-- Buy-watch and sell-watch timing windows centered on the selected stock's average daily plummet and spike times. Each window spans 30 minutes and requires at least five completed sessions; the dashboard reports the sample count and current window status.
+- Average daily spike-time estimates for every ticker in the watchlist, plus a detailed view for the
+  selected stock.
+- Per-company STRONG BUY / BUY / HOLD / SELL / STRONG SELL signals. Strong signals require the
+  observed session extreme to reach at least 1.5 times the historical average five-minute
+  spike/plummet move; simultaneous buy- and sell-side triggers remain HOLD.
+- A selected-company news feed showing up to ten recent Yahoo Finance headlines with publisher,
+  publication time, and direct article links. It refreshes about every five minutes while the page
+  is visible and reloads when the selected ticker changes.
+- A daily fluctuation leaderboard showing up to eight watchlist companies ranked by the dollar gap
+  between today's high and low, with the gap as a percentage of session open for cross-price
+  context.
+- Per-company BUY / SELL / HOLD signals that compare the latest regular-session low/high against
+  that company's average historical five-minute plummet/spike percentages. Both triggers reached
+  produces a mixed HOLD; at least five completed sessions per pattern are required.
+- A long-term price-history screen for every watchlist company, comparing the latest price with
+  monthly closing prices approximately 1, 2, 3, 5, and 10 years earlier. It reports each period's
+  percentage return, average monthly high and low, the average high-low spread per share and as a
+  percentage, the current-price move to the average high/low, an illustrative $1,000 investment
+  gain/loss at the average high, an overall positive/mixed/weak/wait screen, and the maximum
+  observed drawdown across the available history. Long-range data is cached for 24 hours and
+  refreshed daily.
+- Buy-watch and sell-watch timing windows centered on the selected stock's average daily plummet and
+  spike times. Each window spans 30 minutes and requires at least five completed sessions; the
+  dashboard reports the sample count and current window status.
 
 ## Deploy
 
