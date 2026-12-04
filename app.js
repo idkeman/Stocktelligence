@@ -1568,8 +1568,80 @@
     applyWidth(currentWidth, false);
   }
 
+  function setupIntradayResizePersistence() {
+    const panel = $('#spike-panel');
+    if (!panel) return;
+
+    const storageKey = 'stocktelligence-intraday-section-sizes';
+    const selector = '.spike-panel > *, .spike-panel > .plummet-time-card > *';
+    let savedSizes = {};
+
+    function sectionKey(element) {
+      const classes = Array.from(element.classList).sort().join('.');
+      const siblings = Array.from(element.parentElement.children).filter(function (sibling) {
+        return sibling.classList && Array.from(sibling.classList).sort().join('.') === classes;
+      });
+      return (element.parentElement.classList.contains('plummet-time-card') ? 'plummet.' : 'panel.') +
+        (classes || element.tagName.toLowerCase()) + '.' + siblings.indexOf(element);
+    }
+
+    try {
+      savedSizes = JSON.parse(localStorage.getItem(storageKey) || '{}') || {};
+    } catch (error) {
+      savedSizes = {};
+    }
+
+    const sections = Array.from(panel.querySelectorAll(selector));
+    sections.forEach(function (element) {
+      const saved = savedSizes[sectionKey(element)];
+      if (!saved) return;
+      if (Number.isFinite(saved.width) && saved.width > 0) {
+        element.style.width = saved.width + 'px';
+      }
+      if (Number.isFinite(saved.height) && saved.height > 0) {
+        element.style.height = saved.height + 'px';
+      }
+    });
+
+    let activeResize = null;
+    panel.addEventListener('pointerdown', function (event) {
+      const element = event.target.closest(selector);
+      if (!element || !panel.contains(element)) return;
+      const rect = element.getBoundingClientRect();
+      activeResize = {
+        element: element,
+        key: sectionKey(element),
+        width: Math.round(rect.width),
+        height: Math.round(rect.height)
+      };
+    }, true);
+
+    document.addEventListener('pointerup', function () {
+      if (!activeResize) return;
+      const pending = activeResize;
+      activeResize = null;
+      window.setTimeout(function () {
+        const rect = pending.element.getBoundingClientRect();
+        const width = Math.round(rect.width);
+        const height = Math.round(rect.height);
+        if (Math.abs(width - pending.width) < 2 && Math.abs(height - pending.height) < 2) return;
+
+        savedSizes[pending.key] = { width: width, height: height };
+        try {
+          localStorage.setItem(storageKey, JSON.stringify(savedSizes));
+        } catch (error) {
+          // The current layout remains usable if browser storage is unavailable.
+        }
+      }, 0);
+    });
+    document.addEventListener('pointercancel', function () {
+      activeResize = null;
+    });
+  }
+
   function bindEvents() {
     setupSidebarResize();
+    setupIntradayResizePersistence();
     $('#search-form').addEventListener('submit', function (event) {
       event.preventDefault(); submitSearch();
     });
