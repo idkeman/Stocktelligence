@@ -1,5 +1,6 @@
 :root
 {
+  --sidebar-width:238px;
   color-scheme:dark;
   --bg:#0b1017;
   --sidebar:#0d141d;
@@ -57,10 +58,44 @@ a
   z-index:20;
   display:flex;
   flex-direction:column;
-  width:238px;
+  width:var(--sidebar-width);
   padding:25px 17px 17px;
   background:var(--sidebar);
   border-right:1px solid #1a2633
+}
+
+.sidebar-resize-handle
+{
+  position:absolute;
+  top:0;
+  right:-4px;
+  z-index:30;
+  width:8px;
+  height:100%;
+  cursor:col-resize;
+  touch-action:none;
+  background:transparent;
+  transition:background .15s ease
+}
+.sidebar-resize-handle:hover,.sidebar-resize-handle:focus-visible,.sidebar-resize-handle.is-dragging
+{
+  background:#5b9fce66;
+  outline:none
+}
+.sidebar-resize-handle::after
+{
+  position:absolute;
+  top:0;
+  bottom:0;
+  left:3px;
+  width:2px;
+  background:transparent;
+  content:"";
+  transition:background .15s ease
+}
+.sidebar-resize-handle:hover::after,.sidebar-resize-handle:focus-visible::after,.sidebar-resize-handle.is-dragging::after
+{
+  background:#70b7e8
 }
 .brand
 {
@@ -203,7 +238,7 @@ a
 .main-content
 {
   max-width:1800px;
-  margin-left:238px;
+  margin-left:var(--sidebar-width);
   padding:0 34px 30px
 }
 .topbar
@@ -1453,6 +1488,10 @@ tbody tr.selected-row
 }
 @media(max-width:980px)
 {
+  .sidebar-resize-handle
+  {
+    display:none
+  }
   .sidebar
   {
     width:68px;
