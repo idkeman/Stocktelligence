@@ -58,3 +58,8 @@ Spike and plummet timing cards are displayed side by side. Each includes its cor
 ## Market news catalyst monitor
 
 The market headline monitor scans up to 12 symbols from the broad-market fluctuation leaders and up to 4 watchlist names. It screens Yahoo Finance headlines from the past seven days into potential positive, potential negative, or mixed/unclear categories using keyword rules, collapses duplicate titles, and shows publisher links and publication ages. It refreshes approximately every five minutes while the page is visible. It is not AI sentiment analysis: keyword rules can miss context or misclassify rumors, allegations, sarcasm, and mixed reports. Coverage is limited to the scanned symbols; categories are research prompts, not buy/sell recommendations.
+
+
+## Custom Market Pulse watchlist
+
+The Market Pulse news scanner supports a custom list of up to 30 ticker symbols. Add a ticker in the Market Pulse controls or remove it with the × control. The list is saved in the browser's local storage. When at least one custom ticker is saved, it replaces the automatic symbol selection; clearing all custom tickers restores automatic selection from market fluctuation leaders and the watchlist. The scanner checks up to 8 recent headlines per ticker, deduplicates matching titles, and displays up to 12 headlines in each catalyst category. News is polled about every five minutes while the tab is visible, with a manual refresh control. This is polling, not a guaranteed live push feed; feed availability and freshness depend on Yahoo Finance and the public CORS relay.
