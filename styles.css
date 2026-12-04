@@ -2967,3 +2967,73 @@ button.fluctuation-row:hover
     resize:both
   }
 }
+
+/* Keep the average plummet card compact without removing its resize handles. */
+.spike-panel>.plummet-time-card
+{
+  padding:9px;
+}
+.spike-panel>.plummet-time-card>*
+{
+  min-height:0;
+}
+.spike-panel>.plummet-time-card .spike-card-top
+{
+  line-height:1.2;
+}
+.spike-panel>.plummet-time-card .spike-time
+{
+  margin-top:4px;
+  font-size:23px;
+  line-height:1.1;
+}
+.spike-panel>.plummet-time-card .spike-subline
+{
+  margin-top:2px;
+  line-height:1.3;
+}
+.spike-panel>.plummet-time-card .plummet-typical
+{
+  margin:4px 0 0;
+  line-height:1.25;
+}
+.spike-panel>.plummet-time-card .spike-stats
+{
+  gap:5px;
+  margin:7px 0 8px;
+}
+.spike-panel>.plummet-time-card .spike-stats>div
+{
+  gap:3px;
+  padding:6px;
+}
+.spike-panel>.plummet-time-card .spike-stats strong
+{
+  font-size:12px;
+}
+.spike-panel>.plummet-time-card .embedded-outlook
+{
+  margin-top:6px;
+  padding:7px;
+}
+.spike-panel>.plummet-time-card .outlook-window
+{
+  margin-top:4px;
+}
+.spike-panel>.plummet-time-card .embedded-outlook p
+{
+  margin:4px 0;
+  line-height:1.3;
+}
+.spike-panel>.plummet-time-card .signal-heading
+{
+  padding-bottom:5px;
+}
+.spike-panel>.plummet-time-card .spike-list
+{
+  max-height:76px;
+}
+.spike-panel>.plummet-time-card .spike-row
+{
+  padding:5px 1px;
+}
