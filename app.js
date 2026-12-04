@@ -754,6 +754,7 @@
     } finally {
       state.marketScanInFlight = false;
       renderFluctuationLeaders();
+      if (state.marketFluctuationLeaders.length) loadMarketCatalysts(true);
     }
   }
 
@@ -791,6 +792,49 @@
       }).join('') + '</div>';
   }
 
+  function classifyCatalyst(title) {
+    const value = String(title || '').toLowerCase();
+    const positive = /partnership|collaborat|contract win|acquires|acquisition|merger|buyout|stock split|launch|approval|beats estimates|earnings beat|raises guidance|upgrade|price target raised|dividend increase|record revenue|buyback|share repurchase/.test(value);
+    const negative = /lawsuit|sued|investigation|probe|fraud|recall|downgrade|cuts guidance|lowers guidance|misses estimates|earnings miss|layoff|bankruptcy|default|offering|dilution|data breach|cyberattack|fine|ban|rejection|dividend cut|ceo resign|accounting issue/.test(value);
+    if (positive && negative) return {label:'MIXED / REVIEW',tone:'mixed',rationale:'Headline contains favorable and adverse catalyst language; read the full report.'};
+    if (positive) return {label:'POTENTIAL POSITIVE',tone:'positive',rationale:'Keyword screen detected a potentially favorable business catalyst.'};
+    if (negative) return {label:'POTENTIAL NEGATIVE',tone:'negative',rationale:'Keyword screen detected a potentially adverse business catalyst.'};
+    return {label:'UNCLEAR',tone:'unclear',rationale:'No clear catalyst pattern detected; context is required.'};
+  }
+
+  function renderMarketCatalysts() {
+    const positiveRoot = $('#market-positive-news'), negativeRoot = $('#market-negative-news'), status = $('#market-news-status');
+    if (!positiveRoot || !negativeRoot) return;
+    if (status) status.textContent = state.marketCatalystInFlight ? 'Scanning headlines…' : state.marketCatalystUpdatedAt ? 'Updated ' + formatNewsAge(state.marketCatalystUpdatedAt) : state.marketCatalystError ? 'Feed unavailable' : 'Awaiting headlines';
+    function group(items, root, empty) {
+      root.innerHTML = items.length ? items.map(function(item) { return '<article class="market-news-item"><div class="market-news-meta"><strong>' + escapeHtml(item.symbol) + '</strong><span>' + escapeHtml(item.publisher || 'News source') + ' · ' + escapeHtml(item.age) + '</span></div><span class="catalyst-tag ' + item.classification.tone + '">' + item.classification.label + '</span><a href="' + escapeHtml(item.url) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(item.title) + '</a><p>' + escapeHtml(item.classification.rationale) + '</p></article>'; }).join('') : '<div class="empty-inline">' + escapeHtml(empty) + '</div>';
+    }
+    group(state.marketCatalysts.filter(function(x){return x.classification.tone==='positive';}).slice(0,8),positiveRoot,state.marketCatalystError || 'No potential positive catalysts found.');
+    group(state.marketCatalysts.filter(function(x){return x.classification.tone==='negative';}).slice(0,8),negativeRoot,state.marketCatalystError || 'No potential negative catalysts found.');
+  }
+
+  async function loadMarketCatalysts(force) {
+    if (state.marketCatalystInFlight || document.hidden) return;
+    if (!force && state.marketCatalystUpdatedAt && Date.now()-state.marketCatalystUpdatedAt < 300000) { renderMarketCatalysts(); return; }
+    const symbols = Array.from(new Set(state.marketFluctuationLeaders.slice(0,12).map(function(x){return x.symbol;}).concat(state.watchlist.slice(0,4)))).slice(0,12);
+    if (!symbols.length) { renderMarketCatalysts(); return; }
+    state.marketCatalystInFlight = true; state.marketCatalystError = ''; renderMarketCatalysts();
+    try {
+      const responses = await Promise.allSettled(symbols.map(async function(symbol) {
+        const payload = await fetchJson(API_ROOT + '/v1/finance/search?q=' + encodeURIComponent(symbol) + '&newsCount=8&quotesCount=0');
+        return (Array.isArray(payload.news)?payload.news:[]).map(function(item){
+          const raw=Number(item.providerPublishTime), link=item.link || (item.canonicalUrl && item.canonicalUrl.url), title=String(item.title || '').trim();
+          return {symbol:symbol,title:title,publisher:String(item.publisher || ''),url:typeof link==='string'?link:'',publishedAt:Number.isFinite(raw)&&raw>0?raw*1000:0};
+        }).filter(function(x){return x.title && x.url.indexOf('https://')===0 && x.publishedAt && Date.now()-x.publishedAt<604800000;});
+      }));
+      const unique=Object.create(null);
+      responses.forEach(function(response){if(response.status!=='fulfilled')return;response.value.forEach(function(item){const key=item.title.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();if(!unique[key] || item.publishedAt>unique[key].publishedAt)unique[key]=item;});});
+      state.marketCatalysts=Object.keys(unique).map(function(key){const item=unique[key];item.classification=classifyCatalyst(item.title);item.age=formatNewsAge(item.publishedAt);return item;}).sort(function(x,y){return y.publishedAt-x.publishedAt;});
+      state.marketCatalystUpdatedAt=Date.now();
+      if(!state.marketCatalysts.length && responses.every(function(x){return x.status==='rejected';})) state.marketCatalystError='All ticker news requests failed.';
+    } catch(error) { state.marketCatalystError=error.message || 'Market news scan failed.'; }
+    finally { state.marketCatalystInFlight=false; renderMarketCatalysts(); }
+  }
   function renderTickerStrip() {
     const symbols = state.watchlist.slice(0, 5);
     if (!symbols.length) {
@@ -1359,6 +1403,7 @@
     });
     $('#company-news-refresh').addEventListener('click', function () { loadCompanyNews(true); });
     $('#fluctuation-refresh').addEventListener('click', function () { loadMarketFluctuationLeaders(true); });
+    $('#market-news-refresh').addEventListener('click', function () { loadMarketCatalysts(true); });
     $('#refresh-button').addEventListener('click', async function () {
       const button = $('#refresh-button');
       button.disabled = true; button.textContent = 'Refreshing…';
@@ -1410,6 +1455,7 @@
   async function init() {
     bindEvents(); startClock(); renderWatchlist(); renderTickerStrip();
     await Promise.all([refreshQuotes(), loadSelectedInstrument(), refreshSpikePatterns(), loadMarketFluctuationLeaders(true)]);
+    await loadMarketCatalysts(false);
     await refreshLongTermHistory(false);
     // Poll while the page is visible; pause in background tabs to avoid wasting requests.
     state.refreshTimer = setInterval(function () {
@@ -1429,6 +1475,9 @@
     }, 5 * 60 * 1000);
     state.marketScanTimer = setInterval(function () {
       if (!document.hidden) loadMarketFluctuationLeaders(true);
+    }, 5 * 60 * 1000);
+    state.marketCatalystTimer = setInterval(function () {
+      if (!document.hidden) loadMarketCatalysts(true);
     }, 5 * 60 * 1000);
   }
 
