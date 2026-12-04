@@ -28,7 +28,8 @@
     quoteRefreshInFlight: false,
     lastUpdated: null, hoverIndex: null,
     newsCache: Object.create(null), newsPromises: Object.create(null), newsRefreshTimer: null, newsToken: 0,
-    marketFluctuationLeaders: [], marketScanUniverseCount: 0, marketScanInFlight: false, marketScanUpdatedAt: 0, marketScanError: '', marketScanTimer: null
+    marketFluctuationLeaders: [], marketScanUniverseCount: 0, marketScanInFlight: false, marketScanUpdatedAt: 0, marketScanError: '', marketScanTimer: null,
+    marketCatalysts: [], marketCatalystUpdatedAt: 0, marketCatalystError: '', marketCatalystInFlight: false, marketCatalystTimer: null
   };
 
   function validSymbol(symbol) { return /^[A-Z][A-Z0-9.-]{0,9}$/.test(symbol); }
@@ -361,7 +362,7 @@
       $('#selected-change').textContent = 'Waiting for quote';
       $('#selected-change').className = 'price-change neutral';
       $('#quote-context').textContent = state.quoteErrors[state.selected] || 'Latest available price';
-      ['#metric-high', '#metric-low', '#metric-previous', '#metric-volume'].forEach(function (id) {
+      ['#metric-high', '#metric-high-percent', '#metric-low', '#metric-low-percent', '#metric-previous', '#metric-volume'].forEach(function (id) {
         $(id).textContent = '—';
       });
       renderSelectedActionSignal();
@@ -374,6 +375,8 @@
     $('#quote-context').textContent = quote.marketState ? formatMarketState(quote.marketState) : 'Latest available price';
     $('#metric-high').textContent = currency(quote.high);
     $('#metric-low').textContent = currency(quote.low);
+    $('#metric-high-percent').textContent = quote.dayOpen > 0 ? signedPercent((quote.high - quote.dayOpen) / quote.dayOpen * 100) + ' from open' : 'Open unavailable';
+    $('#metric-low-percent').textContent = quote.dayOpen > 0 ? signedPercent((quote.low - quote.dayOpen) / quote.dayOpen * 100) + ' from open' : 'Open unavailable';
     $('#metric-previous').textContent = currency(quote.previous);
     $('#metric-volume').textContent = compactNumber(quote.volume);
     renderSelectedActionSignal();
@@ -1106,6 +1109,7 @@
       $('#spike-time').innerHTML = '—<small></small>';
       $('#spike-subline').textContent = 'No positive five-minute moves found in the available sample.';
       $('#spike-average-move').textContent = '—';
+      $('#spike-typical-move').textContent = 'Typical move unavailable';
       $('#spike-samples').textContent = '0';
       $('#spike-confidence').textContent = 'NO SAMPLE';
       $('#spike-list').innerHTML = '<div class="empty-inline">Try again during or after a trading session when intraday bars are available.</div>';
@@ -1115,6 +1119,7 @@
       $('#plummet-subline').textContent = plummetSummary.count
         ? 'Average time of the strongest 5-minute drop' : 'No negative five-minute moves in the sample.';
       $('#plummet-average-move').textContent = plummetSummary.count ? plummetSummary.averageMove.toFixed(2) + '%' : '—';
+      $('#plummet-typical-move').textContent = plummetSummary.count ? plummetSummary.averageMove.toFixed(2) + '% average move per daily plummet' : 'Typical move unavailable';
       $('#plummet-samples').textContent = String(plummetSummary.count);
       $('#plummet-confidence').textContent = plummetSummary.count >= 15 ? 'GOOD SAMPLE' : plummetSummary.count >= 8 ? 'MODERATE' : plummetSummary.count ? 'LIMITED SAMPLE' : 'NO SAMPLE';
       $('#plummet-list').innerHTML = plummets.slice().reverse().slice(0, 8).map(function (sample) {
@@ -1130,6 +1135,7 @@
     $('#spike-time').innerHTML = escapeHtml(summary.timeText) + '<small>' + summary.ampm + '</small>';
     $('#spike-subline').textContent = 'Average time of the strongest 5-minute rise';
     $('#spike-average-move').textContent = '+' + summary.averageMove.toFixed(2) + '%';
+    $('#spike-typical-move').textContent = '+' + summary.averageMove.toFixed(2) + '% average move per daily spike';
     $('#spike-samples').textContent = String(summary.count);
     $('#spike-confidence').textContent = confidence;
     $('#spike-meter-fill').style.width = (marketMinutes / 390 * 100).toFixed(1) + '%';
@@ -1144,6 +1150,8 @@
       ? 'Average time of the strongest 5-minute drop' : 'No negative five-minute moves in the sample.';
     $('#plummet-average-move').textContent = plummetSummary.count
       ? plummetSummary.averageMove.toFixed(2) + '%' : '—';
+    $('#plummet-typical-move').textContent = plummetSummary.count
+      ? plummetSummary.averageMove.toFixed(2) + '% average move per daily plummet' : 'Typical move unavailable';
     $('#plummet-samples').textContent = String(plummetSummary.count);
     $('#plummet-confidence').textContent = plummetSummary.count >= 15 ? 'GOOD SAMPLE' : plummetSummary.count >= 8 ? 'MODERATE' : plummetSummary.count ? 'LIMITED SAMPLE' : 'NO SAMPLE';
     $('#plummet-list').innerHTML = plummets.slice().reverse().slice(0, 8).map(function (sample) {
@@ -1196,6 +1204,7 @@
       $('#plummet-time').innerHTML = '—<small></small>';
       $('#plummet-subline').textContent = 'Could not calculate this pattern.';
       $('#plummet-average-move').textContent = '—';
+      $('#plummet-typical-move').textContent = 'Typical move unavailable';
       $('#plummet-samples').textContent = '—';
       $('#plummet-confidence').textContent = 'UNAVAILABLE';
       $('#plummet-list').innerHTML = '<div class="empty-inline">' + escapeHtml(entry.error) + '</div>';
