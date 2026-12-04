@@ -174,3 +174,14 @@ button.fluctuation-row:hover{background:rgba(100,140,180,.09)}
 @media(max-width:720px){.spike-panel>.spike-time-card,.spike-panel>.plummet-time-card{width:100%;margin-right:0}.market-news-columns{grid-template-columns:1fr}}
 
 .market-news-mixed{margin-top:14px;padding-top:12px;border-top:1px solid #263442}.market-news-mixed h3{margin:0 0 9px;font-size:12px;color:#f1c47f}
+
+.market-pulse-controls{display:grid;gap:10px;padding:12px;margin:12px 0 15px;border:1px solid #293947;border-radius:10px;background:#101b26}
+.market-pulse-entry label{display:block;margin-bottom:7px;color:#aebdcb;font-size:9px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
+.market-pulse-input-row{display:flex;gap:8px}
+.market-pulse-input-row input{min-width:0;flex:1;padding:9px 11px;border:1px solid #344657;border-radius:7px;background:#0b141e;color:#e4edf5;font:inherit;font-size:11px;outline:none}
+.market-pulse-input-row input:focus{border-color:#62d6ad}
+.market-pulse-helper{display:flex;justify-content:space-between;gap:8px;margin-top:6px;color:#8193a6;font-size:8px}
+.market-pulse-symbols{display:flex;flex-wrap:wrap;gap:7px}
+.market-pulse-chip{display:inline-flex;align-items:center;gap:7px;padding:5px 7px;border:1px solid #344657;border-radius:7px;background:#172532;color:#dce7f1;font-size:9px}
+.market-pulse-chip button{border:0;background:transparent;color:#ff9299;font-size:15px;line-height:1;cursor:pointer;padding:0 1px}
+.market-pulse-default{color:#8193a6;font-size:9px}
