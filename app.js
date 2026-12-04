@@ -803,7 +803,7 @@
   }
 
   function renderMarketCatalysts() {
-    const positiveRoot = $('#market-positive-news'), negativeRoot = $('#market-negative-news'), status = $('#market-news-status');
+    const positiveRoot = $('#market-positive-news'), negativeRoot = $('#market-negative-news'), mixedRoot = $('#market-mixed-news'), status = $('#market-news-status');
     if (!positiveRoot || !negativeRoot) return;
     if (status) status.textContent = state.marketCatalystInFlight ? 'Scanning headlines…' : state.marketCatalystUpdatedAt ? 'Updated ' + formatNewsAge(state.marketCatalystUpdatedAt) : state.marketCatalystError ? 'Feed unavailable' : 'Awaiting headlines';
     function group(items, root, empty) {
@@ -811,6 +811,7 @@
     }
     group(state.marketCatalysts.filter(function(x){return x.classification.tone==='positive';}).slice(0,8),positiveRoot,state.marketCatalystError || 'No potential positive catalysts found.');
     group(state.marketCatalysts.filter(function(x){return x.classification.tone==='negative';}).slice(0,8),negativeRoot,state.marketCatalystError || 'No potential negative catalysts found.');
+    if (mixedRoot) group(state.marketCatalysts.filter(function(x){return x.classification.tone==='mixed' || x.classification.tone==='unclear';}).slice(0,8),mixedRoot,'No mixed or unclear headlines in this scan.');
   }
 
   async function loadMarketCatalysts(force) {
