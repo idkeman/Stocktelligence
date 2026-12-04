@@ -29,7 +29,7 @@
     lastUpdated: null, hoverIndex: null,
     newsCache: Object.create(null), newsPromises: Object.create(null), newsRefreshTimer: null, newsToken: 0,
     marketFluctuationLeaders: [], marketScanUniverseCount: 0, marketScanInFlight: false, marketScanUpdatedAt: 0, marketScanError: '', marketScanTimer: null,
-    marketCatalysts: [], marketCatalystUpdatedAt: 0, marketCatalystError: '', marketCatalystInFlight: false, marketCatalystTimer: null
+    marketCatalysts: [], marketCatalystUpdatedAt: 0, marketCatalystError: '', marketCatalystInFlight: false, marketCatalystTimer: null, marketPulseSymbols: loadMarketPulseSymbols()
   };
 
   function validSymbol(symbol) { return /^[A-Z][A-Z0-9.-]{0,9}$/.test(symbol); }
@@ -45,6 +45,21 @@
       }
     } catch (error) { console.warn('Could not read saved watchlist:', error); }
     return DEFAULT_WATCHLIST.slice();
+  }
+
+  function loadMarketPulseSymbols() {
+    try {
+      const stored = JSON.parse(localStorage.getItem('stocktelligence-market-pulse') || 'null');
+      if (Array.isArray(stored)) return Array.from(new Set(stored.map(function (v) {
+        return String(v).trim().toUpperCase();
+      }).filter(validSymbol))).slice(0, 30);
+    } catch (error) { console.warn('Could not read saved Market Pulse symbols:', error); }
+    return [];
+  }
+
+  function saveMarketPulseSymbols() {
+    try { localStorage.setItem('stocktelligence-market-pulse', JSON.stringify(state.marketPulseSymbols)); }
+    catch (error) { console.warn('Could not save Market Pulse symbols:', error); }
   }
 
   function saveWatchlist() {
@@ -792,6 +807,35 @@
       }).join('') + '</div>';
   }
 
+  function renderMarketPulseSymbols() {
+    const root = $('#market-pulse-symbols');
+    const count = $('#market-pulse-count');
+    if (!root) return;
+    if (count) count.textContent = state.marketPulseSymbols.length + ' / 30 selected';
+    root.innerHTML = state.marketPulseSymbols.length ? state.marketPulseSymbols.map(function(symbol) {
+      return '<span class="market-pulse-chip"><strong>' + escapeHtml(symbol) + '</strong><button type="button" data-remove-pulse-symbol="' + escapeHtml(symbol) + '" aria-label="Remove ' + escapeHtml(symbol) + ' from Market Pulse">×</button></span>';
+    }).join('') : '<span class="market-pulse-default">Automatic market leaders + watchlist are being used until you add custom companies.</span>';
+  }
+
+  function addMarketPulseSymbol(raw) {
+    const symbol = String(raw || '').trim().toUpperCase();
+    if (!validSymbol(symbol)) { showToast('Enter a valid stock ticker symbol.'); return; }
+    if (state.marketPulseSymbols.includes(symbol)) { showToast(symbol + ' is already in Market Pulse.'); return; }
+    if (state.marketPulseSymbols.length >= 30) { showToast('Market Pulse can contain up to 30 custom companies.'); return; }
+    state.marketPulseSymbols.push(symbol);
+    saveMarketPulseSymbols();
+    renderMarketPulseSymbols();
+    loadMarketCatalysts(true);
+    showToast(symbol + ' added to Market Pulse.');
+  }
+
+  function removeMarketPulseSymbol(symbol) {
+    state.marketPulseSymbols = state.marketPulseSymbols.filter(function(item) { return item !== symbol; });
+    saveMarketPulseSymbols();
+    renderMarketPulseSymbols();
+    loadMarketCatalysts(true);
+  }
+
   function classifyCatalyst(title) {
     const value = String(title || '').toLowerCase();
     const positive = /partnership|collaborat|contract win|acquires|acquisition|merger|buyout|stock split|launch|approval|beats estimates|earnings beat|raises guidance|upgrade|price target raised|dividend increase|record revenue|buyback|share repurchase/.test(value);
@@ -809,15 +853,16 @@
     function group(items, root, empty) {
       root.innerHTML = items.length ? items.map(function(item) { return '<article class="market-news-item"><div class="market-news-meta"><strong>' + escapeHtml(item.symbol) + '</strong><span>' + escapeHtml(item.publisher || 'News source') + ' · ' + escapeHtml(item.age) + '</span></div><span class="catalyst-tag ' + item.classification.tone + '">' + item.classification.label + '</span><a href="' + escapeHtml(item.url) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(item.title) + '</a><p>' + escapeHtml(item.classification.rationale) + '</p></article>'; }).join('') : '<div class="empty-inline">' + escapeHtml(empty) + '</div>';
     }
-    group(state.marketCatalysts.filter(function(x){return x.classification.tone==='positive';}).slice(0,8),positiveRoot,state.marketCatalystError || 'No potential positive catalysts found.');
-    group(state.marketCatalysts.filter(function(x){return x.classification.tone==='negative';}).slice(0,8),negativeRoot,state.marketCatalystError || 'No potential negative catalysts found.');
-    if (mixedRoot) group(state.marketCatalysts.filter(function(x){return x.classification.tone==='mixed' || x.classification.tone==='unclear';}).slice(0,8),mixedRoot,'No mixed or unclear headlines in this scan.');
+    group(state.marketCatalysts.filter(function(x){return x.classification.tone==='positive';}).slice(0,12),positiveRoot,state.marketCatalystError || 'No potential positive catalysts found.');
+    group(state.marketCatalysts.filter(function(x){return x.classification.tone==='negative';}).slice(0,12),negativeRoot,state.marketCatalystError || 'No potential negative catalysts found.');
+    if (mixedRoot) group(state.marketCatalysts.filter(function(x){return x.classification.tone==='mixed' || x.classification.tone==='unclear';}).slice(0,12),mixedRoot,'No mixed or unclear headlines in this scan.');
   }
 
   async function loadMarketCatalysts(force) {
     if (state.marketCatalystInFlight || document.hidden) return;
     if (!force && state.marketCatalystUpdatedAt && Date.now()-state.marketCatalystUpdatedAt < 300000) { renderMarketCatalysts(); return; }
-    const symbols = Array.from(new Set(state.marketFluctuationLeaders.slice(0,12).map(function(x){return x.symbol;}).concat(state.watchlist.slice(0,4)))).slice(0,12);
+    const automaticSymbols = state.marketFluctuationLeaders.slice(0,12).map(function(x){return x.symbol;}).concat(state.watchlist.slice(0,4));
+    const symbols = state.marketPulseSymbols.length ? state.marketPulseSymbols.slice(0,30) : Array.from(new Set(automaticSymbols)).slice(0,16);
     if (!symbols.length) { renderMarketCatalysts(); return; }
     state.marketCatalystInFlight = true; state.marketCatalystError = ''; renderMarketCatalysts();
     try {
@@ -1405,6 +1450,9 @@
     $('#company-news-refresh').addEventListener('click', function () { loadCompanyNews(true); });
     $('#fluctuation-refresh').addEventListener('click', function () { loadMarketFluctuationLeaders(true); });
     $('#market-news-refresh').addEventListener('click', function () { loadMarketCatalysts(true); });
+    $('#market-pulse-add').addEventListener('click', function () { const input = $('#market-pulse-input'); addMarketPulseSymbol(input.value); input.value = ''; });
+    $('#market-pulse-input').addEventListener('keydown', function (event) { if (event.key === 'Enter') { event.preventDefault(); $('#market-pulse-add').click(); } });
+    $('#market-pulse-symbols').addEventListener('click', function (event) { const button = event.target.closest('[data-remove-pulse-symbol]'); if (button) removeMarketPulseSymbol(button.dataset.removePulseSymbol); });
     $('#refresh-button').addEventListener('click', async function () {
       const button = $('#refresh-button');
       button.disabled = true; button.textContent = 'Refreshing…';
