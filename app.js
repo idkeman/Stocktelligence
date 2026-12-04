@@ -48,11 +48,27 @@
   }
 
   function loadTickerPulseSymbols() {
-    try { const stored = JSON.parse(localStorage.getItem('stocktelligence-ticker-pulse') || 'null'); if (Array.isArray(stored)) return Array.from(new Set(stored.map(function (v) { return String(v).trim().toUpperCase(); }).filter(validSymbol))).slice(0, 30); }
+    try {
+      const stored = JSON.parse(localStorage.getItem('stocktelligence-ticker-pulse') || 'null');
+      if (Array.isArray(stored)) {
+        return Array.from(new Set(stored.map(function (value) {
+          return String(value).trim().toUpperCase();
+        }).filter(validSymbol))).slice(0, 30);
+      }
+    }
     catch (error) { console.warn('Could not read ticker-strip symbols:', error); }
     return [];
   }
-  function saveTickerPulseSymbols() { try { localStorage.setItem('stocktelligence-ticker-pulse', JSON.stringify(state.tickerPulseSymbols)); } catch (error) { console.warn('Could not save ticker-strip symbols:', error); } }
+  function saveTickerPulseSymbols() {
+    try {
+      localStorage.setItem(
+        'stocktelligence-ticker-pulse',
+        JSON.stringify(state.tickerPulseSymbols)
+      );
+    } catch (error) {
+      console.warn('Could not save ticker-strip symbols:', error);
+    }
+  }
   function getTickerPulseSymbols() { return state.tickerPulseSymbols.length ? state.tickerPulseSymbols : state.watchlist.slice(0, 5); }
   function addTickerPulseSymbol(raw) {
     const symbol = String(raw || '').trim().toUpperCase();
@@ -855,8 +871,10 @@
 
   function classifyCatalyst(title) {
     const value = String(title || '').toLowerCase();
-    const positive = /partnership|collaborat|contract win|acquires|acquisition|merger|buyout|stock split|launch|approval|beats estimates|earnings beat|raises guidance|upgrade|price target raised|dividend increase|record revenue|buyback|share repurchase/.test(value);
-    const negative = /lawsuit|sued|investigation|probe|fraud|recall|downgrade|cuts guidance|lowers guidance|misses estimates|earnings miss|layoff|bankruptcy|default|offering|dilution|data breach|cyberattack|fine|ban|rejection|dividend cut|ceo resign|accounting issue/.test(value);
+    const positive = /partnership|collaborat|contract win|acquires|acquisition|merger|buyout|stock split|launch|approval|beats estimates|earnings beat|raises guidance|upgrade|price target raised|dividend increase|record revenue|buyback|share repurchase/
+      .test(value);
+    const negative = /lawsuit|sued|investigation|probe|fraud|recall|downgrade|cuts guidance|lowers guidance|misses estimates|earnings miss|layoff|bankruptcy|default|offering|dilution|data breach|cyberattack|fine|ban|rejection|dividend cut|ceo resign|accounting issue/
+      .test(value);
     if (positive && negative) return {label:'MIXED / REVIEW',tone:'mixed',rationale:'Headline contains favorable and adverse catalyst language; read the full report.'};
     if (positive) return {label:'POTENTIAL POSITIVE',tone:'positive',rationale:'Keyword screen detected a potentially favorable business catalyst.'};
     if (negative) return {label:'POTENTIAL NEGATIVE',tone:'negative',rationale:'Keyword screen detected a potentially adverse business catalyst.'};
@@ -866,9 +884,33 @@
   function renderMarketCatalysts() {
     const positiveRoot = $('#market-positive-news'), negativeRoot = $('#market-negative-news'), mixedRoot = $('#market-mixed-news'), status = $('#market-news-status');
     if (!positiveRoot || !negativeRoot) return;
-    if (status) status.textContent = state.marketCatalystInFlight ? 'Scanning headlines…' : state.marketCatalystUpdatedAt ? 'Updated ' + formatNewsAge(state.marketCatalystUpdatedAt) : state.marketCatalystError ? 'Feed unavailable' : 'Awaiting headlines';
+    if (status) {
+      status.textContent = state.marketCatalystInFlight
+        ? 'Scanning headlines…'
+        : state.marketCatalystUpdatedAt
+          ? 'Updated ' + formatNewsAge(state.marketCatalystUpdatedAt)
+          : state.marketCatalystError
+            ? 'Feed unavailable'
+            : 'Awaiting headlines';
+    }
     function group(items, root, empty) {
-      root.innerHTML = items.length ? items.map(function(item) { return '<article class="market-news-item"><div class="market-news-meta"><strong>' + escapeHtml(item.symbol) + '</strong><span>' + escapeHtml(item.publisher || 'News source') + ' · ' + escapeHtml(item.age) + '</span></div><span class="catalyst-tag ' + item.classification.tone + '">' + item.classification.label + '</span><a href="' + escapeHtml(item.url) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(item.title) + '</a><p>' + escapeHtml(item.classification.rationale) + '</p></article>'; }).join('') : '<div class="empty-inline">' + escapeHtml(empty) + '</div>';
+      root.innerHTML = items.length
+        ? items.map(function (item) {
+            return '<article class="market-news-item">' +
+              '<div class="market-news-meta">' +
+                '<strong>' + escapeHtml(item.symbol) + '</strong>' +
+                '<span>' + escapeHtml(item.publisher || 'News source') + ' · ' + escapeHtml(item.age) + '</span>' +
+              '</div>' +
+              '<span class="catalyst-tag ' + item.classification.tone + '">' +
+                item.classification.label +
+              '</span>' +
+              '<a href="' + escapeHtml(item.url) + '" target="_blank" rel="noopener noreferrer">' +
+                escapeHtml(item.title) +
+              '</a>' +
+              '<p>' + escapeHtml(item.classification.rationale) + '</p>' +
+            '</article>';
+          }).join('')
+        : '<div class="empty-inline">' + escapeHtml(empty) + '</div>';
     }
     group(state.marketCatalysts.filter(function(x){return x.classification.tone==='positive';}).slice(0,12),positiveRoot,state.marketCatalystError || 'No potential positive catalysts found.');
     group(state.marketCatalysts.filter(function(x){return x.classification.tone==='negative';}).slice(0,12),negativeRoot,state.marketCatalystError || 'No potential negative catalysts found.');
@@ -891,8 +933,26 @@
         }).filter(function(x){return x.title && x.url.indexOf('https://')===0 && x.publishedAt && Date.now()-x.publishedAt<604800000;});
       }));
       const unique=Object.create(null);
-      responses.forEach(function(response){if(response.status!=='fulfilled')return;response.value.forEach(function(item){const key=item.title.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();if(!unique[key] || item.publishedAt>unique[key].publishedAt)unique[key]=item;});});
-      state.marketCatalysts=Object.keys(unique).map(function(key){const item=unique[key];item.classification=classifyCatalyst(item.title);item.age=formatNewsAge(item.publishedAt);return item;}).sort(function(x,y){return y.publishedAt-x.publishedAt;});
+      responses.forEach(function (response) {
+        if (response.status !== 'fulfilled') return;
+
+        response.value.forEach(function (item) {
+          const key = item.title.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+          if (!unique[key] || item.publishedAt > unique[key].publishedAt) {
+            unique[key] = item;
+          }
+        });
+      });
+      state.marketCatalysts = Object.keys(unique)
+        .map(function (key) {
+          const item = unique[key];
+          item.classification = classifyCatalyst(item.title);
+          item.age = formatNewsAge(item.publishedAt);
+          return item;
+        })
+        .sort(function (left, right) {
+          return right.publishedAt - left.publishedAt;
+        });
       state.marketCatalystUpdatedAt=Date.now();
       if(!state.marketCatalysts.length && responses.every(function(x){return x.status==='rejected';})) state.marketCatalystError='All ticker news requests failed.';
     } catch(error) { state.marketCatalystError=error.message || 'Market news scan failed.'; }
