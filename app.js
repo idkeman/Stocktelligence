@@ -1489,7 +1489,87 @@
     input.value = ''; closeSearchResults();
   }
 
+  function setupSidebarResize() {
+    const sidebar = $('.sidebar');
+    const handle = $('#sidebar-resize-handle');
+    if (!sidebar || !handle) return;
+
+    const root = document.documentElement;
+    const minWidth = 190;
+    const maxWidth = 380;
+    const storageKey = 'stocktelligence-sidebar-width';
+    let currentWidth = 238;
+    let dragStartX = 0;
+    let dragStartWidth = currentWidth;
+    let dragging = false;
+
+    try {
+      const savedWidth = Number(localStorage.getItem(storageKey));
+      if (Number.isFinite(savedWidth) && savedWidth >= minWidth && savedWidth <= maxWidth) {
+        currentWidth = savedWidth;
+      }
+    } catch (error) {
+      // Keep the default width when browser storage is unavailable.
+    }
+
+    function applyWidth(width, persist) {
+      currentWidth = Math.max(minWidth, Math.min(maxWidth, Math.round(width)));
+      root.style.setProperty('--sidebar-width', currentWidth + 'px');
+      handle.setAttribute('aria-valuenow', String(currentWidth));
+      if (persist) {
+        try {
+          localStorage.setItem(storageKey, String(currentWidth));
+        } catch (error) {
+          // Resizing still works for this page view without persistent storage.
+        }
+      }
+    }
+
+    function stopDragging() {
+      if (!dragging) return;
+      dragging = false;
+      handle.classList.remove('is-dragging');
+      document.body.classList.remove('sidebar-resizing');
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', stopDragging);
+      window.removeEventListener('pointercancel', stopDragging);
+      applyWidth(currentWidth, true);
+    }
+
+    function onPointerMove(event) {
+      if (!dragging) return;
+      applyWidth(dragStartWidth + event.clientX - dragStartX, false);
+    }
+
+    handle.addEventListener('pointerdown', function (event) {
+      if (event.button !== 0 || window.innerWidth <= 980) return;
+      dragging = true;
+      dragStartX = event.clientX;
+      dragStartWidth = currentWidth;
+      handle.classList.add('is-dragging');
+      document.body.classList.add('sidebar-resizing');
+      event.preventDefault();
+      window.addEventListener('pointermove', onPointerMove);
+      window.addEventListener('pointerup', stopDragging);
+      window.addEventListener('pointercancel', stopDragging);
+    });
+
+    handle.addEventListener('keydown', function (event) {
+      let nextWidth = currentWidth;
+      if (event.key === 'ArrowLeft') nextWidth -= event.shiftKey ? 25 : 10;
+      else if (event.key === 'ArrowRight') nextWidth += event.shiftKey ? 25 : 10;
+      else if (event.key === 'Home') nextWidth = minWidth;
+      else if (event.key === 'End') nextWidth = maxWidth;
+      else return;
+      event.preventDefault();
+      applyWidth(nextWidth, true);
+    });
+
+    applyWidth(currentWidth, false);
+  }
+
   function bindEvents() {
+    setupSidebarResize();
     $('#search-form').addEventListener('submit', function (event) {
       event.preventDefault(); submitSearch();
     });
