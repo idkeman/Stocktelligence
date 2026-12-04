@@ -2929,3 +2929,41 @@ button.fluctuation-row:hover
     flex-direction:column
   }
 }
+
+
+/* User-resizable sections inside the intraday behavior panel */
+.spike-panel>*
+{
+  box-sizing:border-box;
+  min-width:0;
+  max-width:100%;
+  min-height:54px;
+  overflow:auto;
+  resize:both
+}
+.spike-panel>.panel-header,.spike-panel>.panel-description
+{
+  min-height:42px
+}
+.spike-panel>.plummet-time-card>*
+{
+  box-sizing:border-box;
+  min-width:0;
+  max-width:100%;
+  min-height:48px;
+  overflow:auto;
+  resize:both
+}
+.spike-panel>*:hover,.spike-panel>.plummet-time-card>*:hover
+{
+  outline:1px dashed #45647b;
+  outline-offset:2px
+}
+@media(max-width:720px)
+{
+  .spike-panel>*,.spike-panel>.plummet-time-card>*
+  {
+    max-width:100%;
+    resize:both
+  }
+}
