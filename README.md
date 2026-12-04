@@ -63,3 +63,8 @@ The market headline monitor scans up to 12 symbols from the broad-market fluctua
 ## Custom Market Pulse watchlist
 
 The Market Pulse news scanner supports a custom list of up to 30 ticker symbols. Add a ticker in the Market Pulse controls or remove it with the × control. The list is saved in the browser's local storage. When at least one custom ticker is saved, it replaces the automatic symbol selection; clearing all custom tickers restores automatic selection from market fluctuation leaders and the watchlist. The scanner checks up to 8 recent headlines per ticker, deduplicates matching titles, and displays up to 12 headlines in each catalyst category. News is polled about every five minutes while the tab is visible, with a manual refresh control. This is polling, not a guaranteed live push feed; feed availability and freshness depend on Yahoo Finance and the public CORS relay.
+
+
+## Ticker-strip Market Pulse
+
+The YOUR MARKET PULSE strip below the page heading can be customized independently of the watchlist and the market-news catalyst scanner. Add or remove up to 30 ticker symbols; the selected list is saved in browser localStorage under `stocktelligence-ticker-pulse`. When no custom list is saved, the strip displays the first five watchlist tickers. Quote refreshes include the selected Market Pulse symbols as well as the watchlist and selected company. This list is local to the browser/device and is not synchronized across devices.
