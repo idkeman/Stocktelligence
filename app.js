@@ -1007,7 +1007,7 @@
     if (state.quoteRefreshInFlight || document.hidden) return;
     state.quoteRefreshInFlight = true;
     try {
-      const symbols = Array.from(new Set(state.watchlist.concat([state.selected])));
+      const symbols = Array.from(new Set(state.watchlist.concat(getTickerPulseSymbols(), [state.selected])));
       const results = await Promise.all(symbols.map(async function (symbol) {
         try {
           const payload = await getChart(symbol, '1d', '1m');
