@@ -1751,6 +1751,7 @@
     const cash = account && Number.isFinite(Number(account.cash)) ? Number(account.cash) : null;
     const previous = account && Number.isFinite(Number(account.previousAccountValue)) ? Number(account.previousAccountValue) : null;
     const purchase = Number(state.portfolioAccountAtPurchase) > 0 ? Number(state.portfolioAccountAtPurchase) : null;
+    $('#portfolio-account-at-purchase').value = purchase == null ? '' : String(purchase);
     $('#portfolio-account-value').textContent = value == null ? 'Not found in file' : currency(value);
     $('#portfolio-buying-power').textContent = buying == null ? 'Not found in file' : currency(buying);
     $('#portfolio-cash').textContent = cash == null ? 'Not found in file' : currency(cash);
