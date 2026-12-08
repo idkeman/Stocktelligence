@@ -1577,7 +1577,7 @@
     if (rows.length < 2) throw new Error('The CSV file does not contain any holding rows.');
     const headers = rows[0].map(function (value) { return value.trim().toLowerCase().replace(/[^a-z]/g, ''); });
     function column(names) { return headers.findIndex(function (header) { return names.includes(header); }); }
-    const symbolIndex = column(['symbol', 'ticker', 'stock', 'ticker symbol']);
+    const symbolIndex = column(['symbol', 'ticker', 'stock', 'tickersymbol']);
     const quantityIndex = column(['qty', 'quantity', 'shares', 'sharequantity']);
     const priceIndex = column(['purchaseprice', 'buyprice', 'averagecost', 'costbasis', 'pricepaid']);
     if (symbolIndex < 0 || quantityIndex < 0 || priceIndex < 0) {
