@@ -676,7 +676,8 @@
   }
 
   async function refreshLongTermHistory(force) {
-    const symbols = Array.from(new Set(state.watchlist.concat(getTickerPulseSymbols(), [state.selected])));
+    const portfolioSymbols = state.portfolioHoldings.map(function (holding) { return holding.symbol; });
+      const symbols = Array.from(new Set(state.watchlist.concat(getTickerPulseSymbols(), portfolioSymbols, [state.selected])));
     await Promise.all(symbols.map(async function (symbol) {
       const quote = state.quotes[symbol];
       if (!quote || !Number.isFinite(quote.price)) return;
