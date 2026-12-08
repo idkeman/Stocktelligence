@@ -1772,8 +1772,9 @@
     }
     const ageDays = (Date.now() - targetMs) / 86400000;
     const interval = ageDays <= 7 ? '1m' : ageDays <= 60 ? '5m' : '1d';
-    const period1 = Math.floor((targetMs - 45 * 60000) / 1000);
-    const period2 = Math.floor((targetMs + 45 * 60000) / 1000);
+    const lookupWindow = interval === '1d' ? 18 * 3600000 : 45 * 60000;
+    const period1 = Math.floor((targetMs - lookupWindow) / 1000);
+    const period2 = Math.floor((targetMs + lookupWindow) / 1000);
     const url = API_ROOT + '/v8/finance/chart/' + encodeURIComponent(symbol) +
       '?period1=' + period1 + '&period2=' + period2 + '&interval=' + interval + '&includePrePost=false';
     const button = row.querySelector('[data-portfolio-history]');
