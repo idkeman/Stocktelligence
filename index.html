@@ -493,6 +493,41 @@
               Ranked by absolute daily high–low dollar spread. The scan combines multiple Yahoo Finance US equity screeners (up to 250 results each), deduplicates symbols, and ranks available daily ranges. It is broader than your watchlist but does not guarantee every listed security is included; percentage of session open helps compare differently priced stocks.
             </div>
           </article>
+          <article class="panel portfolio-panel" id="portfolio-panel">
+            <div class="panel-header">
+              <div>
+                <div class="panel-kicker">YOUR INVESTMENTS</div>
+                <h2>Portfolio profit tracker</h2>
+                <p class="panel-subtitle">Import an Investopedia portfolio export or HTML snapshot to calculate your holdings' current profit and loss.</p>
+              </div>
+              <div class="portfolio-actions">
+                <span class="analysis-tag" id="portfolio-status">No portfolio imported</span>
+                <button class="text-button" id="portfolio-refresh" type="button">↻ Refresh prices</button>
+              </div>
+            </div>
+            <div class="portfolio-upload">
+              <div>
+                <strong>Upload your portfolio file</strong>
+                <p>Supports Investopedia .mhtml / .html snapshots and .csv exports. Your file is read locally in this browser.</p>
+              </div>
+              <label class="portfolio-file-label" for="portfolio-file">Choose file</label>
+              <input id="portfolio-file" type="file" accept=".mhtml,.mht,.html,.htm,.csv,text/html,text/csv,application/x-mimearchive">
+            </div>
+            <div class="portfolio-summary" id="portfolio-summary">
+              <div><span>INVESTED COST</span><strong id="portfolio-cost">—</strong></div>
+              <div><span>CURRENT VALUE</span><strong id="portfolio-value">—</strong></div>
+              <div><span>TOTAL PROFIT / LOSS</span><strong id="portfolio-profit">—</strong><small id="portfolio-return">Import holdings to begin</small></div>
+            </div>
+            <div class="table-wrap portfolio-table-wrap">
+              <table class="portfolio-table">
+                <thead><tr><th>STOCK</th><th>QUANTITY</th><th>BUY PRICE</th><th>CURRENT PRICE</th><th>INVESTED</th><th>CURRENT VALUE</th><th>PROFIT / LOSS</th></tr></thead>
+                <tbody id="portfolio-holdings">
+                  <tr><td colspan="7" class="table-empty">Upload an Investopedia portfolio snapshot or CSV to see your holdings.</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="portfolio-footnote">Profit/loss is calculated as (latest available quote − purchase price) × quantity. Prices may be delayed. This tracks open stock/ETF holdings only; it does not include closed trades, dividends, fees, taxes, or options.</p>
+          </article>
           <article class="panel watchlist-panel" id="watchlist-panel">
             <div class="panel-header">
               <div>
