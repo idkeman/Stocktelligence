@@ -153,18 +153,3 @@ browser/device and is not synchronized across devices.
 ## Portfolio profit tracker
 
 Upload an Investopedia `.mhtml`, `.mht`, `.html`, or `.htm` portfolio snapshot, or a CSV containing ticker/symbol, quantity/shares, and purchase price/average cost columns. The dashboard calculates each holding's invested cost, current value, unrealized profit/loss, and overall return using the latest available quote. Imported positions are saved in the browser's localStorage and included in the regular quote refresh while the page is visible. This is an unrealized holdings snapshot: it does not calculate closed trades, dividends, commissions, taxes, or options, and quote freshness depends on Yahoo Finance and the public CORS relay.
-
-
-## Investopedia simulator connection (read-only)
-
-The Portfolio Tracker now includes an optional Supabase-backed Investopedia connection.
-
-1. Open **Portfolio tracker** on the deployed Stocktelligence site.
-2. Create a Stocktelligence account or sign in. This account protects the saved brokerage session and is separate from Investopedia.
-3. Enter the email address associated with Investopedia and select **Send verification code**.
-4. Enter the five-digit code sent to your email and select **Verify code & connect**.
-5. Use **Sync now** to refresh the portfolio. While connected, Stocktelligence also checks for updated portfolio data about every five minutes while the page is open.
-
-The connection imports the active simulator portfolio's stock holdings, quantities, purchase prices, Investopedia quote prices, account value, buying power, and cash. Existing file upload remains available as a fallback. Disconnecting removes the saved Investopedia session.
-
-**Security and compatibility:** Investopedia does not publish a supported simulator API. This integration uses the simulator's undocumented login/token and GraphQL endpoints. The initial connection now uses Investopedia's passwordless email-code flow and stores the short-lived login challenge encrypted in Supabase while you enter the code. Investopedia's authentication endpoints are undocumented and may change; if its current form or token exchange differs, the connection will report the failed step without storing an Investopedia password. Continue using the portfolio file importer if Investopedia changes the flow. After a successful connection, refresh tokens are encrypted server-side in Supabase and scoped to the signed-in Stocktelligence user. The Edge Function contains only fixed read-only GraphQL queries; it does not include trade placement, editing, or cancellation operations.
