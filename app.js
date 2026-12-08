@@ -1766,7 +1766,7 @@
       await refreshPortfolioPrices();
       showToast('Imported ' + state.portfolioHoldings.length + ' portfolio holdings.');
     } catch (error) {
-      status.textContent = 'Import failed';
+      status.textContent = 'Import failed: ' + (error.message || 'Could not read this portfolio file.');
       showToast(error.message || 'Could not read this portfolio file.');
     }
   }
@@ -1925,7 +1925,14 @@
     setupSidebarResize();
     setupIntradayResizePersistence();
     renderPortfolio();
-    $('#portfolio-file').addEventListener('change', function (event) { importPortfolioFile(event.target.files && event.target.files[0]); });
+    const portfolioFileInput = $('#portfolio-file');
+    $('#portfolio-choose-file').addEventListener('click', function () { portfolioFileInput.click(); });
+    portfolioFileInput.addEventListener('change', function (event) {
+      const file = event.target.files && event.target.files[0];
+      if (file) importPortfolioFile(file);
+      // Clearing the input allows the same file to be selected again after a failed import.
+      event.target.value = '';
+    });
     $('#portfolio-refresh').addEventListener('click', refreshPortfolioPrices);
     $('#search-form').addEventListener('submit', function (event) {
       event.preventDefault(); submitSearch();
