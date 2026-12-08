@@ -1519,77 +1519,168 @@
   }
 
   function decodeQuotedPrintable(value) {
-    return value.replace(/=\r?\n/g, '').replace(/=([0-9a-f]{2})/gi, function (_, hex) {
+    return value.replace(/=(?:\r?\n)/g, '').replace(/=([0-9a-f]{2})/gi, function (_, hex) {
       return String.fromCharCode(parseInt(hex, 16));
     });
   }
 
   function extractMhtmlHtml(source) {
-    const htmlStart = source.search(/Content-Type:\s*text\/html/i);
-    if (htmlStart < 0) return source;
-    const headerEnd = source.indexOf('\n\n', htmlStart);
-    if (headerEnd < 0) return source;
-    const bodyStart = headerEnd + 2;
-    const nextBoundary = source.indexOf('------MultipartBoundary', bodyStart);
-    const body = source.slice(bodyStart, nextBoundary < 0 ? undefined : nextBoundary).replace(/\r?\n--+\s*$/, '');
-    return /Content-Transfer-Encoding:\s*quoted-printable/i.test(source.slice(htmlStart, headerEnd))
-      ? decodeQuotedPrintable(body) : body;
+    const htmlPart = /Content-Type:\s*text\/html\b/i.exec(source);
+    if (!htmlPart) return source;
+
+    const headerBreak = /\r?\n\r?\n/g;
+    headerBreak.lastIndex = htmlPart.index;
+    const separator = headerBreak.exec(source);
+    if (!separator) return source;
+
+    const headers = source.slice(htmlPart.index, separator.index);
+    const bodyStart = separator.index + separator[0].length;
+    const boundaryHeader = /boundary="?([^";\r\n]+)"?/i.exec(source.slice(0, htmlPart.index));
+    let bodyEnd = -1;
+
+    if (boundaryHeader) {
+      const boundary = '--' + boundaryHeader[1].trim();
+      bodyEnd = source.indexOf(boundary, bodyStart);
+    }
+    if (bodyEnd < 0) {
+      const nextPart = /\r?\n--[^\r\n]+/.exec(source.slice(bodyStart));
+      if (nextPart) bodyEnd = bodyStart + nextPart.index;
+    }
+
+    let body = source.slice(bodyStart, bodyEnd < 0 ? undefined : bodyEnd).replace(/\r?\n$/, '');
+    if (/Content-Transfer-Encoding:\s*quoted-printable/i.test(headers)) {
+      body = decodeQuotedPrintable(body);
+    } else if (/Content-Transfer-Encoding:\s*base64/i.test(headers)) {
+      try {
+        const binary = atob(body.replace(/\s/g, ''));
+        const bytes = Uint8Array.from(binary, function (character) { return character.charCodeAt(0); });
+        body = new TextDecoder('utf-8').decode(bytes);
+      } catch (error) {
+        throw new Error('The MHTML HTML section could not be decoded. Try saving the portfolio as HTML or CSV.');
+      }
+    }
+    return body;
+  }
+
+  function normalizePortfolioHeader(value) {
+    return String(value || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
   }
 
   function parsePortfolioHtml(source) {
     const parsed = new DOMParser().parseFromString(extractMhtmlHtml(source), 'text/html');
     const tables = Array.from(parsed.querySelectorAll('table'));
+    const aliases = {
+      symbol: ['symbol', 'ticker', 'stock', 'tickersymbol'],
+      purchasePrice: ['purchaseprice', 'buyprice', 'averagecost', 'costbasis', 'pricepaid'],
+      quantity: ['qty', 'quantity', 'shares', 'sharequantity']
+    };
     let holdingsTable = null;
+    let headerCells = [];
+    let headerRow = null;
+
     for (const table of tables) {
-      const headers = Array.from(table.querySelectorAll('thead th')).map(function (cell) {
-        return cell.textContent.trim().toLowerCase().replace(/[^a-z]/g, '');
-      });
-      if (headers.includes('symbol') && headers.includes('purchaseprice') && headers.includes('qty')) {
-        holdingsTable = table; break;
+      const rows = Array.from(table.querySelectorAll('tr'));
+      for (const row of rows.slice(0, 6)) {
+        const cells = Array.from(row.querySelectorAll('th,td'));
+        const headers = cells.map(function (cell) { return normalizePortfolioHeader(cell.textContent); });
+        if (aliases.symbol.some(function (name) { return headers.includes(name); }) &&
+            aliases.purchasePrice.some(function (name) { return headers.includes(name); }) &&
+            aliases.quantity.some(function (name) { return headers.includes(name); })) {
+          holdingsTable = table;
+          headerCells = headers;
+          headerRow = row;
+          break;
+        }
       }
+      if (holdingsTable) break;
     }
-    if (!holdingsTable) throw new Error('Could not find an Investopedia holdings table with Symbol, Purchase Price, and QTY columns.');
-    return Array.from(holdingsTable.querySelectorAll('tbody tr')).map(function (row) {
-      const symbolCell = row.querySelector('[data-cy="symbol"]') || row.cells[0];
+
+    if (!holdingsTable) {
+      throw new Error('Could not identify the holdings columns. Use an Investopedia HTML/MHTML snapshot or a CSV with Symbol, Purchase Price, and QTY columns.');
+    }
+
+    function findColumn(names) {
+      return headerCells.findIndex(function (header) { return names.includes(header); });
+    }
+    const symbolIndex = findColumn(aliases.symbol);
+    const purchaseIndex = findColumn(aliases.purchasePrice);
+    const quantityIndex = findColumn(aliases.quantity);
+    const nameIndex = findColumn(['description', 'company', 'companyname', 'name']);
+
+    return Array.from(holdingsTable.querySelectorAll('tr')).filter(function (row) {
+      return row !== headerRow;
+    }).map(function (row) {
+      const cells = Array.from(row.querySelectorAll('td,th'));
+      const symbolCell = row.querySelector('[data-cy="symbol"]') || cells[symbolIndex];
+      const nameCell = row.querySelector('[data-cy="description"]') || cells[nameIndex];
+      const purchaseCell = row.querySelector('[data-cy="purchase-price"]') || cells[purchaseIndex];
+      const quantityCell = row.querySelector('[data-cy="quantity"]') || cells[quantityIndex];
       const symbol = (symbolCell ? symbolCell.textContent : '').trim().toUpperCase();
-      const nameCell = row.querySelector('[data-cy="description"]') || row.cells[1];
-      const purchaseCell = row.querySelector('[data-cy="purchase-price"]') || row.cells[4];
-      const quantityCell = row.querySelector('[data-cy="quantity"]') || row.cells[5];
       const purchasePrice = parseMoney(purchaseCell && purchaseCell.textContent);
       const quantity = parseMoney(quantityCell && quantityCell.textContent);
       if (!validSymbol(symbol) || !(purchasePrice >= 0) || !(quantity > 0)) return null;
-      return { symbol: symbol, name: (nameCell && nameCell.textContent.trim()) || symbol,
-        purchasePrice: purchasePrice, quantity: quantity };
+      return {
+        symbol: symbol,
+        name: (nameCell && nameCell.textContent.trim()) || symbol,
+        purchasePrice: purchasePrice,
+        quantity: quantity
+      };
     }).filter(Boolean);
   }
 
   function parsePortfolioCsv(source) {
-    const rows = source.replace(/^\uFEFF/, '').split(/\r?\n/).filter(Boolean).map(function (line) {
-      const cells = []; let current = ''; let quoted = false;
-      for (let i = 0; i < line.length; i += 1) {
-        const char = line[i];
-        if (char === '"' && line[i + 1] === '"' && quoted) { current += '"'; i += 1; }
-        else if (char === '"') quoted = !quoted;
-        else if (char === ',' && !quoted) { cells.push(current); current = ''; }
-        else current += char;
+    const text = source.replace(/^\uFEFF/, '');
+    const rows = [];
+    let row = [];
+    let current = '';
+    let quoted = false;
+
+    for (let i = 0; i < text.length; i += 1) {
+      const character = text[i];
+      if (character === '"' && text[i + 1] === '"' && quoted) {
+        current += '"';
+        i += 1;
+      } else if (character === '"') {
+        quoted = !quoted;
+      } else if (character === ',' && !quoted) {
+        row.push(current);
+        current = '';
+      } else if ((character === '\n' || character === '\r') && !quoted) {
+        if (character === '\r' && text[i + 1] === '\n') i += 1;
+        row.push(current);
+        if (row.some(function (cell) { return cell.trim(); })) rows.push(row);
+        row = [];
+        current = '';
+      } else {
+        current += character;
       }
-      cells.push(current); return cells;
-    });
+    }
+    row.push(current);
+    if (row.some(function (cell) { return cell.trim(); })) rows.push(row);
+
     if (rows.length < 2) throw new Error('The CSV file does not contain any holding rows.');
-    const headers = rows[0].map(function (value) { return value.trim().toLowerCase().replace(/[^a-z]/g, ''); });
+    const headers = rows[0].map(normalizePortfolioHeader);
     function column(names) { return headers.findIndex(function (header) { return names.includes(header); }); }
     const symbolIndex = column(['symbol', 'ticker', 'stock', 'tickersymbol']);
     const quantityIndex = column(['qty', 'quantity', 'shares', 'sharequantity']);
     const priceIndex = column(['purchaseprice', 'buyprice', 'averagecost', 'costbasis', 'pricepaid']);
+    const nameIndex = column(['description', 'company', 'companyname', 'name']);
+
     if (symbolIndex < 0 || quantityIndex < 0 || priceIndex < 0) {
       throw new Error('CSV needs columns for ticker/symbol, quantity/shares, and purchase price/average cost.');
     }
-    return rows.slice(1).map(function (row) {
-      const symbol = String(row[symbolIndex] || '').trim().toUpperCase();
-      const quantity = parseMoney(row[quantityIndex]);
-      const purchasePrice = parseMoney(row[priceIndex]);
+
+    return rows.slice(1).map(function (cells) {
+      const symbol = String(cells[symbolIndex] || '').trim().toUpperCase();
+      const quantity = parseMoney(cells[quantityIndex]);
+      const purchasePrice = parseMoney(cells[priceIndex]);
       if (!validSymbol(symbol) || !(quantity > 0) || !(purchasePrice >= 0)) return null;
-      return { symbol: symbol, name: symbol, quantity: quantity, purchasePrice: purchasePrice };
+      return {
+        symbol: symbol,
+        name: String(nameIndex >= 0 ? cells[nameIndex] || symbol : symbol).trim() || symbol,
+        quantity: quantity,
+        purchasePrice: purchasePrice
+      };
     }).filter(Boolean);
   }
 
