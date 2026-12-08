@@ -676,8 +676,7 @@
   }
 
   async function refreshLongTermHistory(force) {
-    const portfolioSymbols = state.portfolioHoldings.map(function (holding) { return holding.symbol; });
-      const symbols = Array.from(new Set(state.watchlist.concat(getTickerPulseSymbols(), portfolioSymbols, [state.selected])));
+    const symbols = Array.from(new Set(state.watchlist.concat(getTickerPulseSymbols(), [state.selected])));
     await Promise.all(symbols.map(async function (symbol) {
       const quote = state.quotes[symbol];
       if (!quote || !Number.isFinite(quote.price)) return;
@@ -1009,7 +1008,8 @@
     if (state.quoteRefreshInFlight || document.hidden) return;
     state.quoteRefreshInFlight = true;
     try {
-      const symbols = Array.from(new Set(state.watchlist.concat(getTickerPulseSymbols(), [state.selected])));
+      const portfolioSymbols = state.portfolioHoldings.map(function (holding) { return holding.symbol; });
+      const symbols = Array.from(new Set(state.watchlist.concat(getTickerPulseSymbols(), portfolioSymbols, [state.selected])));
       const results = await Promise.all(symbols.map(async function (symbol) {
         try {
           const payload = await getChart(symbol, '1d', '1m');
