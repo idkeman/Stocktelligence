@@ -1763,9 +1763,9 @@
 
   function renderPortfolioAccount() {
     const account = state.portfolioAccount;
-    const value = account && Number.isFinite(Number(account.accountValue)) ? Number(account.accountValue) : null;
-    const buying = account && Number.isFinite(Number(account.buyingPower)) ? Number(account.buyingPower) : null;
-    const cash = account && Number.isFinite(Number(account.cash)) ? Number(account.cash) : null;
+    const value = account && account.accountValue != null && Number.isFinite(Number(account.accountValue)) ? Number(account.accountValue) : null;
+    const buying = account && account.buyingPower != null && Number.isFinite(Number(account.buyingPower)) ? Number(account.buyingPower) : null;
+    const cash = account && account.cash != null && Number.isFinite(Number(account.cash)) ? Number(account.cash) : null;
     const previous = account && Number.isFinite(Number(account.previousAccountValue)) ? Number(account.previousAccountValue) : null;
     const purchase = Number(state.portfolioAccountAtPurchase) > 0 ? Number(state.portfolioAccountAtPurchase) : null;
     $('#portfolio-account-at-purchase').value = purchase == null ? '' : String(purchase);
@@ -2028,7 +2028,7 @@
 
   function applyInvestopediaPortfolio(payload) {
     const previousAccount = state.portfolioAccount;
-    const previousValue = previousAccount && Number.isFinite(Number(previousAccount.accountValue))
+    const previousValue = previousAccount && previousAccount.accountValue != null && Number.isFinite(Number(previousAccount.accountValue))
       ? Number(previousAccount.accountValue) : null;
     const previousCapturedAt = previousAccount && previousAccount.capturedAt || null;
     const previousHoldings = Object.create(null);
@@ -2037,13 +2037,13 @@
     state.investopediaPrices = Object.create(null);
     state.portfolioHoldings = (payload.holdings || []).map(function (holding) {
       const symbol = String(holding.symbol || '').toUpperCase();
-      if (Number.isFinite(Number(holding.currentPrice))) state.investopediaPrices[symbol] = Number(holding.currentPrice);
+      if (holding.currentPrice != null && Number.isFinite(Number(holding.currentPrice))) state.investopediaPrices[symbol] = Number(holding.currentPrice);
       const old = previousHoldings[symbol];
       return {
         symbol: symbol,
         name: String(holding.name || symbol),
-        quantity: Number(holding.quantity),
-        purchasePrice: Number(holding.purchasePrice),
+        quantity: holding.quantity == null ? NaN : Number(holding.quantity),
+        purchasePrice: holding.purchasePrice == null ? NaN : Number(holding.purchasePrice),
         purchaseAt: old && old.purchaseAt || ''
       };
     }).filter(function (holding) {
@@ -2122,6 +2122,7 @@
       $('#broker-auth-message').textContent = error.message || 'Investopedia sign-in failed.';
       showToast(error.message || 'Investopedia sign-in failed.');
     } finally {
+      $('#investopedia-password').value = '';
       $('#investopedia-connect').disabled = false;
       $('#investopedia-connect').textContent = 'Connect read-only';
     }
@@ -2136,7 +2137,7 @@
   }
 
   async function signOutStocktelligence() {
-    if (state.investopediaConnected) {
+    if (state.supabaseAuthSession) {
       try { await callInvestopediaFunction('disconnect'); } catch (error) { /* Local sign-out still clears this browser session. */ }
     }
     state.investopediaConnected = false;
@@ -2360,7 +2361,6 @@
     renderInvestopediaConnection();
     $('#broker-sign-in').addEventListener('click', signInStocktelligence);
     $('#broker-sign-up').addEventListener('click', signUpStocktelligence);
-    $('#broker-auth-form')?.addEventListener('submit', function (event) { event.preventDefault(); signInStocktelligence(); });
     $('#investopedia-connect').addEventListener('click', connectInvestopedia);
     $('#investopedia-sync').addEventListener('click', function () { syncInvestopediaPortfolio(false); });
     $('#investopedia-disconnect').addEventListener('click', disconnectInvestopedia);
