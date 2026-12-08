@@ -1402,8 +1402,21 @@
     await Promise.all([loadChart(), loadSpikeAnalysis(), loadCompanyNews(false)]);
   }
 
+  function setActiveView(view) {
+    const activeView = view === "portfolio" ? "portfolio" : "market";
+    document.body.dataset.activeView = activeView;
+    document.querySelectorAll("[data-nav]").forEach(function (item) {
+      item.classList.toggle("active", item.dataset.nav === activeView);
+    });
+    const breadcrumb = document.querySelector(".breadcrumb strong");
+    if (breadcrumb) breadcrumb.textContent = activeView === "portfolio" ? "Portfolio tracker" : "Market overview";
+    if (activeView === "portfolio") history.replaceState(null, "", "#portfolio-page");
+    else if (location.hash === "#portfolio-page") history.replaceState(null, "", "#market-dashboard");
+  }
+
   function setSelected(symbol) {
     if (!validSymbol(symbol)) return;
+    setActiveView("market");
     state.selected = symbol;
     if (!state.watchlist.includes(symbol)) {
       if (state.watchlist.length >= 15) state.watchlist.shift();
@@ -2172,13 +2185,19 @@
     canvas.addEventListener('mouseleave', function () {
       state.hoverIndex = null; $('#chart-tooltip').hidden = true; drawChart();
     });
-    document.querySelectorAll('[data-nav]').forEach(function (link) {
-      link.addEventListener('click', function () {
-        document.querySelectorAll('[data-nav]').forEach(function (item) {
-          item.classList.toggle('active', item === link);
-        });
+    document.querySelectorAll("[data-nav]").forEach(function (link) {
+      link.addEventListener("click", function (event) {
+        if (link.dataset.nav === "portfolio") {
+          event.preventDefault();
+          setActiveView("portfolio");
+          window.scrollTo({ top: 0, behavior: "smooth" });
+          return;
+        }
+        setActiveView("market");
       });
     });
+    if (location.hash === "#portfolio-page") setActiveView("portfolio");
+    else setActiveView("market");
     window.addEventListener('resize', drawChart);
     document.addEventListener('visibilitychange', function () {
       if (!document.hidden) {
