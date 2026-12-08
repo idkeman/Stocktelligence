@@ -1501,7 +1501,8 @@
         return item && validSymbol(item.symbol) && Number(item.quantity) > 0 && Number(item.purchasePrice) >= 0;
       }).map(function (item) {
         return { symbol: String(item.symbol).toUpperCase(), name: String(item.name || item.symbol),
-          quantity: Number(item.quantity), purchasePrice: Number(item.purchasePrice) };
+          quantity: Number(item.quantity), purchasePrice: Number(item.purchasePrice),
+          purchaseAt: typeof item.purchaseAt === 'string' ? item.purchaseAt : '' };
       });
     } catch (error) { return []; }
   }
@@ -1684,12 +1685,21 @@
     }).filter(Boolean);
   }
 
+  function portfolioDateTimeValue(value) {
+    if (!value) return '';
+    const date = new Date(value);
+    if (!Number.isFinite(date.getTime())) return '';
+    const pad = function (number) { return String(number).padStart(2, '0'); };
+    return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate()) +
+      'T' + pad(date.getHours()) + ':' + pad(date.getMinutes());
+  }
+
   function renderPortfolio() {
     const holdings = state.portfolioHoldings;
     const body = $('#portfolio-holdings');
     if (!body) return;
     if (!holdings.length) {
-      body.innerHTML = '<tr><td colspan="7" class="table-empty">Upload an Investopedia portfolio snapshot or CSV to see your holdings.</td></tr>';
+      body.innerHTML = '<tr><td colspan="9" class="table-empty">Upload an Investopedia portfolio snapshot or CSV to see your holdings.</td></tr>';
       $('#portfolio-cost').textContent = '—';
       $('#portfolio-value').textContent = '—';
       $('#portfolio-profit').textContent = '—';
@@ -1707,11 +1717,16 @@
       totalCost += cost;
       if (Number.isFinite(currentPrice)) { totalValue += currentValue; pricedCount += 1; }
       const profitClass = Number.isFinite(profit) ? (profit >= 0 ? 'change-up' : 'change-down') : '';
-      return '<tr><td><strong>' + escapeHtml(holding.symbol) + '</strong><small class="portfolio-company-name">' + escapeHtml(holding.name) + '</small></td>' +
-        '<td>' + Number(holding.quantity).toLocaleString('en-US') + '</td><td>' + currency(holding.purchasePrice) + '</td>' +
+      const symbol = escapeHtml(holding.symbol);
+      return '<tr data-portfolio-symbol="' + symbol + '">' +
+        '<td><strong>' + symbol + '</strong><small class="portfolio-company-name">' + escapeHtml(holding.name) + '</small></td>' +
+        '<td><input class="portfolio-edit-input" aria-label="' + symbol + ' quantity" data-field="quantity" type="number" min="0.000001" step="any" value="' + Number(holding.quantity) + '"></td>' +
+        '<td><input class="portfolio-edit-input" aria-label="' + symbol + ' purchase price" data-field="purchasePrice" type="number" min="0" step="0.0001" value="' + Number(holding.purchasePrice) + '"></td>' +
+        '<td><input class="portfolio-edit-input portfolio-date-input" aria-label="' + symbol + ' purchase date and time" data-field="purchaseAt" type="datetime-local" value="' + portfolioDateTimeValue(holding.purchaseAt) + '"></td>' +
         '<td>' + (Number.isFinite(currentPrice) ? currency(currentPrice) : 'Loading…') + '</td>' +
         '<td>' + currency(cost) + '</td><td>' + (Number.isFinite(currentValue) ? currency(currentValue) : '—') + '</td>' +
-        '<td class="' + profitClass + '">' + (Number.isFinite(profit) ? (profit >= 0 ? '+' : '−') + currency(Math.abs(profit)) : '—') + '</td></tr>';
+        '<td class="' + profitClass + '">' + (Number.isFinite(profit) ? (profit >= 0 ? '+' : '−') + currency(Math.abs(profit)) : '—') + '</td>' +
+        '<td class="portfolio-edit-actions"><button type="button" class="portfolio-save-button" data-portfolio-save>Save</button><button type="button" class="portfolio-history-button" data-portfolio-history>Use price at time</button></td></tr>';
     }).join('');
     const totalProfit = totalValue - totalCost;
     $('#portfolio-cost').textContent = currency(totalCost);
@@ -1721,6 +1736,73 @@
     $('#portfolio-return').textContent = pricedCount === holdings.length && totalCost > 0
       ? (totalProfit / totalCost * 100).toFixed(2) + '% overall return' : pricedCount + ' of ' + holdings.length + ' holdings priced';
     $('#portfolio-status').textContent = (state.portfolioImportName || 'Portfolio') + ' · ' + holdings.length + ' holdings';
+  }
+
+  function savePortfolioRow(row) {
+    const symbol = row && row.dataset.portfolioSymbol;
+    const holding = state.portfolioHoldings.find(function (item) { return item.symbol === symbol; });
+    if (!holding) return;
+    const quantity = Number(row.querySelector('[data-field="quantity"]').value);
+    const purchasePrice = Number(row.querySelector('[data-field="purchasePrice"]').value);
+    const purchaseAtInput = row.querySelector('[data-field="purchaseAt"]').value;
+    if (!Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(purchasePrice) || purchasePrice < 0) {
+      showToast('Enter a quantity greater than zero and a valid purchase price.');
+      return;
+    }
+    holding.quantity = quantity;
+    holding.purchasePrice = purchasePrice;
+    holding.purchaseAt = purchaseAtInput ? new Date(purchaseAtInput).toISOString() : '';
+    savePortfolioHoldings();
+    renderPortfolio();
+    showToast(symbol + ' holding updated and totals recalculated.');
+  }
+
+  async function useHistoricalPortfolioPrice(row) {
+    const symbol = row && row.dataset.portfolioSymbol;
+    const holding = state.portfolioHoldings.find(function (item) { return item.symbol === symbol; });
+    const input = row && row.querySelector('[data-field="purchaseAt"]');
+    if (!holding || !input || !input.value) {
+      showToast('Choose the purchase date and time first.');
+      return;
+    }
+    const targetMs = new Date(input.value).getTime();
+    if (!Number.isFinite(targetMs) || targetMs > Date.now()) {
+      showToast('Choose a valid purchase time in the past.');
+      return;
+    }
+    const ageDays = (Date.now() - targetMs) / 86400000;
+    const interval = ageDays <= 7 ? '1m' : ageDays <= 60 ? '5m' : '1d';
+    const period1 = Math.floor((targetMs - 45 * 60000) / 1000);
+    const period2 = Math.floor((targetMs + 45 * 60000) / 1000);
+    const url = API_ROOT + '/v8/finance/chart/' + encodeURIComponent(symbol) +
+      '?period1=' + period1 + '&period2=' + period2 + '&interval=' + interval + '&includePrePost=false';
+    const button = row.querySelector('[data-portfolio-history]');
+    button.disabled = true;
+    button.textContent = 'Looking up…';
+    try {
+      const payload = await fetchJson(url);
+      const result = payload && payload.chart && payload.chart.result && payload.chart.result[0];
+      const timestamps = result && result.timestamp || [];
+      const closes = result && result.indicators && result.indicators.quote && result.indicators.quote[0] && result.indicators.quote[0].close || [];
+      let nearest = null;
+      timestamps.forEach(function (stamp, index) {
+        const price = Number(closes[index]);
+        if (!Number.isFinite(price)) return;
+        const distance = Math.abs(Number(stamp) * 1000 - targetMs);
+        if (!nearest || distance < nearest.distance) nearest = { price: price, distance: distance };
+      });
+      const maxDistance = interval === '1d' ? 36 * 3600000 : 20 * 60000;
+      if (!nearest || nearest.distance > maxDistance) throw new Error('No trading price was available near that time. Check the date or enter the buy price manually.');
+      holding.purchaseAt = new Date(targetMs).toISOString();
+      holding.purchasePrice = nearest.price;
+      savePortfolioHoldings();
+      renderPortfolio();
+      showToast(symbol + ' buy price set to ' + currency(nearest.price) + (interval === '1d' ? ' (nearest daily close).' : ' at the selected time.'));
+    } catch (error) {
+      showToast(error.message || 'Could not retrieve the historical price.');
+      button.disabled = false;
+      button.textContent = 'Use price at time';
+    }
   }
 
   async function refreshPortfolioPrices() {
@@ -1934,6 +2016,12 @@
       event.target.value = '';
     });
     $('#portfolio-refresh').addEventListener('click', refreshPortfolioPrices);
+    $('#portfolio-holdings').addEventListener('click', function (event) {
+      const row = event.target.closest('tr[data-portfolio-symbol]');
+      if (!row) return;
+      if (event.target.closest('[data-portfolio-save]')) savePortfolioRow(row);
+      if (event.target.closest('[data-portfolio-history]')) useHistoricalPortfolioPrice(row);
+    });
     $('#search-form').addEventListener('submit', function (event) {
       event.preventDefault(); submitSearch();
     });
