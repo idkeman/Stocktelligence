@@ -34,7 +34,7 @@
     marketFluctuationLeaders: [], marketScanUniverseCount: 0, marketScanInFlight: false, marketScanUpdatedAt: 0, marketScanError: '', marketScanTimer: null,
     marketCatalysts: [], marketCatalystUpdatedAt: 0, marketCatalystError: '', marketCatalystInFlight: false, marketCatalystTimer: null, marketPulseSymbols: loadMarketPulseSymbols(),
     portfolioHoldings: loadPortfolioHoldings(), portfolioImportName: '', portfolioRefreshInFlight: false, portfolioAccount: loadPortfolioAccount(), portfolioAccountAtPurchase: loadPortfolioAccountAtPurchase(),
-    supabaseAuthSession: loadSupabaseAuthSession(), investopediaConnected: false, investopediaSyncInFlight: false, investopediaSyncTimer: null, investopediaPrices: Object.create(null)
+    supabaseAuthSession: loadSupabaseAuthSession(), investopediaConnected: false, investopediaOtpPending: false, investopediaSyncInFlight: false, investopediaSyncTimer: null, investopediaPrices: Object.create(null)
   };
 
   function validSymbol(symbol) { return /^[A-Z][A-Z0-9.-]{0,9}$/.test(symbol); }
@@ -1976,8 +1976,12 @@
     if (authPanel) authPanel.hidden = signedIn;
     if (connectPanel) connectPanel.hidden = !signedIn;
     const fields = $('#investopedia-connect-fields');
+    const emailStep = $('#investopedia-email-step');
+    const codeStep = $('#investopedia-code-step');
     const controls = $('#investopedia-connected-controls');
     if (fields) fields.hidden = state.investopediaConnected;
+    if (emailStep) emailStep.hidden = state.investopediaOtpPending;
+    if (codeStep) codeStep.hidden = !state.investopediaOtpPending;
     if (controls) controls.hidden = !state.investopediaConnected;
     const status = $('#investopedia-status');
     if (status) status.textContent = state.investopediaConnected ? 'Connected' : signedIn ? 'Stocktelligence signed in' : 'Not connected';
@@ -2106,31 +2110,65 @@
   }
 
   async function connectInvestopedia() {
-    const username = $('#investopedia-username').value.trim();
-    const password = $('#investopedia-password').value;
-    if (!username || !password) { showToast('Enter your Investopedia username and password.'); return; }
-    $('#investopedia-connect').disabled = true;
-    $('#investopedia-connect').textContent = 'Connecting…';
-    $('#investopedia-status').textContent = 'Connecting';
+    const email = $('#investopedia-email').value.trim();
+    if (!email) { showToast('Enter the email address for your Investopedia account.'); return; }
+    const button = $('#investopedia-connect');
+    button.disabled = true;
+    button.textContent = 'Sending code…';
+    $('#investopedia-status').textContent = 'Waiting for verification';
     try {
-      const payload = await callInvestopediaFunction('connect', { username: username, password: password });
-      $('#investopedia-password').value = '';
+      const payload = await callInvestopediaFunction('connect-start', { email: email });
+      state.investopediaOtpPending = true;
+      renderInvestopediaConnection(payload.message || 'Enter the verification code sent by Investopedia.');
+      $('#investopedia-code-message').textContent = payload.message || 'Check your email for the verification code.';
+      $('#investopedia-code').focus();
+    } catch (error) {
+      $('#investopedia-status').textContent = 'Not connected';
+      $('#broker-auth-message').textContent = error.message || 'Could not start Investopedia sign-in.';
+      showToast(error.message || 'Could not start Investopedia sign-in.');
+    } finally {
+      button.disabled = false;
+      button.textContent = 'Send verification code';
+    }
+  }
+
+  async function verifyInvestopediaCode() {
+    const code = $('#investopedia-code').value.trim();
+    if (!/^\\d{5,8}$/.test(code)) {
+      $('#investopedia-code-message').textContent = 'Enter the 5–8 digit code from Investopedia.';
+      return;
+    }
+    const button = $('#investopedia-verify');
+    button.disabled = true;
+    button.textContent = 'Verifying…';
+    $('#investopedia-status').textContent = 'Verifying code';
+    try {
+      const payload = await callInvestopediaFunction('connect-verify', { code: code });
+      state.investopediaOtpPending = false;
+      $('#investopedia-code').value = '';
       applyInvestopediaPortfolio(payload);
       showToast('Investopedia connected. Portfolio data synced.');
     } catch (error) {
-      $('#investopedia-status').textContent = 'Not connected';
-      $('#broker-auth-message').textContent = error.message || 'Investopedia sign-in failed.';
-      showToast(error.message || 'Investopedia sign-in failed.');
+      $('#investopedia-status').textContent = 'Verification needed';
+      $('#investopedia-code-message').textContent = error.message || 'Could not verify the code.';
+      showToast(error.message || 'Could not verify the code.');
     } finally {
-      $('#investopedia-password').value = '';
-      $('#investopedia-connect').disabled = false;
-      $('#investopedia-connect').textContent = 'Connect read-only';
+      button.disabled = false;
+      button.textContent = 'Verify code & connect';
     }
+  }
+
+  async function resendInvestopediaCode() {
+    state.investopediaOtpPending = false;
+    $('#investopedia-code').value = '';
+    renderInvestopediaConnection('Requesting a new verification code…');
+    await connectInvestopedia();
   }
 
   async function disconnectInvestopedia() {
     try { await callInvestopediaFunction('disconnect'); } catch (error) { showToast(error.message || 'Could not disconnect Investopedia.'); }
     state.investopediaConnected = false;
+    state.investopediaOtpPending = false;
     state.investopediaPrices = Object.create(null);
     renderInvestopediaConnection('Investopedia session disconnected.');
     renderPortfolio();
@@ -2141,6 +2179,7 @@
       try { await callInvestopediaFunction('disconnect'); } catch (error) { /* Local sign-out still clears this browser session. */ }
     }
     state.investopediaConnected = false;
+    state.investopediaOtpPending = false;
     state.investopediaPrices = Object.create(null);
     saveSupabaseAuthSession(null);
     renderInvestopediaConnection('Signed out.');
@@ -2362,6 +2401,8 @@
     $('#broker-sign-in').addEventListener('click', signInStocktelligence);
     $('#broker-sign-up').addEventListener('click', signUpStocktelligence);
     $('#investopedia-connect').addEventListener('click', connectInvestopedia);
+    $('#investopedia-verify').addEventListener('click', verifyInvestopediaCode);
+    $('#investopedia-resend').addEventListener('click', resendInvestopediaCode);
     $('#investopedia-sync').addEventListener('click', function () { syncInvestopediaPortfolio(false); });
     $('#investopedia-disconnect').addEventListener('click', disconnectInvestopedia);
     $('#broker-sign-out').addEventListener('click', signOutStocktelligence);
