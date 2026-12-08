@@ -3037,3 +3037,142 @@ button.fluctuation-row:hover
 {
   padding:5px 1px;
 }
+
+
+/* Imported portfolio profit and loss tracker */
+.portfolio-panel
+{
+  grid-column:1/-1;
+  min-width:0
+}
+.portfolio-actions
+{
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  gap:9px;
+  flex-wrap:wrap
+}
+.portfolio-upload
+{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:14px;
+  padding:14px;
+  margin:12px 0;
+  border:1px dashed #3a5062;
+  border-radius:9px;
+  background:#101b26
+}
+.portfolio-upload strong
+{
+  font-size:11px
+}
+.portfolio-upload p
+{
+  margin:5px 0 0;
+  color:var(--muted);
+  font-size:9px;
+  line-height:1.5
+}
+.portfolio-upload input
+{
+  position:absolute;
+  width:1px;
+  height:1px;
+  overflow:hidden;
+  clip:rect(0,0,0,0);
+  white-space:nowrap
+}
+.portfolio-file-label
+{
+  flex:0 0 auto;
+  padding:9px 13px;
+  border:1px solid #355064;
+  border-radius:7px;
+  background:#1b3040;
+  color:#dce7f1;
+  font-size:10px;
+  font-weight:800;
+  cursor:pointer
+}
+.portfolio-file-label:hover
+{
+  border-color:#62d6ad;
+  color:#75d8b4
+}
+.portfolio-summary
+{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:9px;
+  margin:12px 0
+}
+.portfolio-summary>div
+{
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+  min-width:0;
+  padding:12px;
+  border:1px solid #293947;
+  border-radius:8px;
+  background:#101b26
+}
+.portfolio-summary span
+{
+  color:#8193a6;
+  font-size:8px;
+  font-weight:800;
+  letter-spacing:.07em
+}
+.portfolio-summary strong
+{
+  color:#e3edf5;
+  font-size:17px;
+  font-variant-numeric:tabular-nums
+}
+.portfolio-summary small
+{
+  color:var(--muted);
+  font-size:9px
+}
+.portfolio-table-wrap
+{
+  overflow-x:auto
+}
+.portfolio-table
+{
+  min-width:740px
+}
+.portfolio-company-name
+{
+  display:block;
+  margin-top:3px;
+  color:var(--muted);
+  font-size:8px
+}
+.portfolio-footnote
+{
+  margin:11px 0 0;
+  color:#718397;
+  font-size:8px;
+  line-height:1.55
+}
+@media(max-width:660px)
+{
+  .portfolio-upload
+  {
+    align-items:flex-start;
+    flex-direction:column
+  }
+  .portfolio-summary
+  {
+    grid-template-columns:1fr
+  }
+  .portfolio-actions
+  {
+    justify-content:flex-start
+  }
+}
