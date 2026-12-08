@@ -1513,26 +1513,26 @@
   }
 
   function parseMoney(value) {
-    const cleaned = String(value == null ? '' : value).replace(/[$,\\s]/g, '').replace(/[()]/g, function (part) { return part === '(' ? '-' : ''; });
+    const cleaned = String(value == null ? '' : value).replace(/[$,\s]/g, '').replace(/[()]/g, function (part) { return part === '(' ? '-' : ''; });
     const number = Number(cleaned);
     return Number.isFinite(number) ? number : NaN;
   }
 
   function decodeQuotedPrintable(value) {
-    return value.replace(/=\\r?\\n/g, '').replace(/=([0-9a-f]{2})/gi, function (_, hex) {
+    return value.replace(/=\r?\n/g, '').replace(/=([0-9a-f]{2})/gi, function (_, hex) {
       return String.fromCharCode(parseInt(hex, 16));
     });
   }
 
   function extractMhtmlHtml(source) {
-    const htmlStart = source.search(/Content-Type:\\s*text\\/html/i);
+    const htmlStart = source.search(/Content-Type:\s*text\/html/i);
     if (htmlStart < 0) return source;
-    const headerEnd = source.indexOf('\\n\\n', htmlStart);
+    const headerEnd = source.indexOf('\n\n', htmlStart);
     if (headerEnd < 0) return source;
     const bodyStart = headerEnd + 2;
     const nextBoundary = source.indexOf('------MultipartBoundary', bodyStart);
-    const body = source.slice(bodyStart, nextBoundary < 0 ? undefined : nextBoundary).replace(/\\r?\\n--+\\s*$/, '');
-    return /Content-Transfer-Encoding:\\s*quoted-printable/i.test(source.slice(htmlStart, headerEnd))
+    const body = source.slice(bodyStart, nextBoundary < 0 ? undefined : nextBoundary).replace(/\r?\n--+\s*$/, '');
+    return /Content-Transfer-Encoding:\s*quoted-printable/i.test(source.slice(htmlStart, headerEnd))
       ? decodeQuotedPrintable(body) : body;
   }
 
@@ -1564,7 +1564,7 @@
   }
 
   function parsePortfolioCsv(source) {
-    const rows = source.replace(/^\\uFEFF/, '').split(/\\r?\\n/).filter(Boolean).map(function (line) {
+    const rows = source.replace(/^\uFEFF/, '').split(/\r?\n/).filter(Boolean).map(function (line) {
       const cells = []; let current = ''; let quoted = false;
       for (let i = 0; i < line.length; i += 1) {
         const char = line[i];
@@ -1655,7 +1655,7 @@
     status.textContent = 'Reading file…';
     try {
       const source = await file.text();
-      const isCsv = /\\.csv$/i.test(file.name) || /^\\s*(symbol|ticker|stock)\\s*,/i.test(source);
+      const isCsv = /\.csv$/i.test(file.name) || /^\s*(symbol|ticker|stock)\s*,/i.test(source);
       const holdings = isCsv ? parsePortfolioCsv(source) : parsePortfolioHtml(source);
       if (!holdings.length) throw new Error('No valid stock holdings were found in this file.');
       const merged = Object.create(null);
