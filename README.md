@@ -6,6 +6,7 @@ A static stock-market research dashboard for GitHub Pages.
 
 - A saved watchlist with quote counters and price charts that automatically refresh every 30 seconds
   while the page is visible.
+- A portfolio profit tracker that imports Investopedia MHTML/HTML snapshots or CSV holdings, calculates purchase cost and current market value, and refreshes imported holdings with the dashboard's 30-second quote cycle. Imported holdings are saved in browser localStorage.
 - Market requests are queued with a three-request concurrency limit, a 20-second timeout, and
   retry/backoff handling for temporary provider failures.
 - Interactive price charts for 1D, 5D, 1M, 3M, and 1Y ranges.
@@ -147,3 +148,8 @@ saved in browser localStorage under `stocktelligence-ticker-pulse`. When no cust
 the strip displays the first five watchlist tickers. Quote refreshes include the selected Market
 Pulse symbols as well as the watchlist and selected company. This list is local to the
 browser/device and is not synchronized across devices.
+
+
+## Portfolio profit tracker
+
+Upload an Investopedia `.mhtml`, `.mht`, `.html`, or `.htm` portfolio snapshot, or a CSV containing ticker/symbol, quantity/shares, and purchase price/average cost columns. The dashboard calculates each holding's invested cost, current value, unrealized profit/loss, and overall return using the latest available quote. Imported positions are saved in the browser's localStorage and included in the regular quote refresh while the page is visible. This is an unrealized holdings snapshot: it does not calculate closed trades, dividends, commissions, taxes, or options, and quote freshness depends on Yahoo Finance and the public CORS relay.
