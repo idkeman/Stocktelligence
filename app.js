@@ -30,7 +30,7 @@
     newsCache: Object.create(null), newsPromises: Object.create(null), newsRefreshTimer: null, newsToken: 0,
     marketFluctuationLeaders: [], marketScanUniverseCount: 0, marketScanInFlight: false, marketScanUpdatedAt: 0, marketScanError: '', marketScanTimer: null,
     marketCatalysts: [], marketCatalystUpdatedAt: 0, marketCatalystError: '', marketCatalystInFlight: false, marketCatalystTimer: null, marketPulseSymbols: loadMarketPulseSymbols(),
-    portfolioHoldings: loadPortfolioHoldings(), portfolioImportName: '', portfolioRefreshInFlight: false
+    portfolioHoldings: loadPortfolioHoldings(), portfolioImportName: '', portfolioRefreshInFlight: false, portfolioAccount: loadPortfolioAccount(), portfolioAccountAtPurchase: loadPortfolioAccountAtPurchase()
   };
 
   function validSymbol(symbol) { return /^[A-Z][A-Z0-9.-]{0,9}$/.test(symbol); }
@@ -1507,6 +1507,56 @@
     } catch (error) { return []; }
   }
 
+  function loadPortfolioAccount() {
+    try { return JSON.parse(localStorage.getItem('stocktelligence-portfolio-account') || 'null') || null; }
+    catch (error) { return null; }
+  }
+  function savePortfolioAccount() {
+    try { localStorage.setItem('stocktelligence-portfolio-account', JSON.stringify(state.portfolioAccount)); }
+    catch (error) { showToast('Could not save account summary in this browser.'); }
+  }
+  function loadPortfolioAccountAtPurchase() {
+    try { return Number(localStorage.getItem('stocktelligence-portfolio-account-at-purchase')) || 0; }
+    catch (error) { return 0; }
+  }
+  function savePortfolioAccountAtPurchase(value) {
+    state.portfolioAccountAtPurchase = value;
+    try { localStorage.setItem('stocktelligence-portfolio-account-at-purchase', String(value)); }
+    catch (error) { showToast('Could not save the purchase-time account value.'); }
+  }
+
+  function parsePortfolioAccountSummary(source) {
+    const htmlSource = extractMhtmlHtml(source);
+    const parsed = new DOMParser().parseFromString(htmlSource, 'text/html');
+    const result = { accountValue: null, buyingPower: null, cash: null, capturedAt: Date.now() };
+    const aliases = {
+      accountValue: ['accountvalue', 'totalaccountvalue', 'portfoliovalue', 'totalportfolio', 'netliquidation'],
+      buyingPower: ['buyingpower', 'availablebuyingpower', 'fundsavailabletotrade'],
+      cash: ['cash', 'cashbalance', 'availablecash', 'cashavailable']
+    };
+    Array.from(parsed.querySelectorAll('tr')).forEach(function (row) {
+      const cells = Array.from(row.querySelectorAll('th,td')).map(function (cell) { return cell.textContent.trim(); });
+      if (cells.length < 2) return;
+      const label = normalizePortfolioHeader(cells[0]);
+      const value = parseMoney(cells.slice(1).join(' '));
+      if (!Number.isFinite(value)) return;
+      Object.keys(aliases).forEach(function (key) {
+        if (aliases[key].includes(label) && result[key] == null) result[key] = value;
+      });
+    });
+    const plain = parsed.body ? parsed.body.textContent : source;
+    Object.keys(aliases).forEach(function (key) {
+      if (result[key] != null) return;
+      for (const alias of aliases[key]) {
+        const readable = alias.replace(/([a-z])([A-Z])/g, '$1 $2');
+        const pattern = new RegExp(readable.split('').join('\\s*') + '\\s*[:\\-]?\\s*\\$?\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?)', 'i');
+        const match = pattern.exec(plain);
+        if (match) { const value = parseMoney(match[1]); if (Number.isFinite(value)) result[key] = value; }
+      }
+    });
+    return result;
+  }
+
   function savePortfolioHoldings() {
     try {
       localStorage.setItem('stocktelligence-portfolio-holdings', JSON.stringify(state.portfolioHoldings));
@@ -1694,8 +1744,28 @@
       'T' + pad(date.getHours()) + ':' + pad(date.getMinutes());
   }
 
+  function renderPortfolioAccount() {
+    const account = state.portfolioAccount;
+    const value = account && Number.isFinite(Number(account.accountValue)) ? Number(account.accountValue) : null;
+    const buying = account && Number.isFinite(Number(account.buyingPower)) ? Number(account.buyingPower) : null;
+    const cash = account && Number.isFinite(Number(account.cash)) ? Number(account.cash) : null;
+    const previous = account && Number.isFinite(Number(account.previousAccountValue)) ? Number(account.previousAccountValue) : null;
+    const purchase = Number(state.portfolioAccountAtPurchase) > 0 ? Number(state.portfolioAccountAtPurchase) : null;
+    $('#portfolio-account-value').textContent = value == null ? 'Not found in file' : currency(value);
+    $('#portfolio-buying-power').textContent = buying == null ? 'Not found in file' : currency(buying);
+    $('#portfolio-cash').textContent = cash == null ? 'Not found in file' : currency(cash);
+    const change = value != null && previous != null ? value - previous : null;
+    $('#portfolio-upload-change').textContent = change == null ? 'Upload another snapshot to compare' : (change >= 0 ? '+' : '−') + currency(Math.abs(change)) + ' since previous upload';
+    $('#portfolio-upload-change').className = change == null ? '' : (change >= 0 ? 'change-up' : 'change-down');
+    const sincePurchase = value != null && purchase != null ? value - purchase : null;
+    $('#portfolio-purchase-change').textContent = sincePurchase == null ? 'Enter account value from purchase date' : (sincePurchase >= 0 ? '+' : '−') + currency(Math.abs(sincePurchase)) + ' since purchase';
+    $('#portfolio-purchase-change').className = sincePurchase == null ? '' : (sincePurchase >= 0 ? 'change-up' : 'change-down');
+    $('#portfolio-account-captured').textContent = account && account.capturedAt ? 'Snapshot captured ' + new Date(account.capturedAt).toLocaleString() : 'Account details are read from the uploaded file';
+  }
+
   function renderPortfolio() {
     const holdings = state.portfolioHoldings;
+    renderPortfolioAccount();
     const body = $('#portfolio-holdings');
     if (!body) return;
     if (!holdings.length) {
@@ -1830,6 +1900,7 @@
     try {
       const source = await file.text();
       const isCsv = /\.csv$/i.test(file.name) || /^\s*(symbol|ticker|stock)\s*,/i.test(source);
+      const accountSummary = parsePortfolioAccountSummary(source);
       const holdings = isCsv ? parsePortfolioCsv(source) : parsePortfolioHtml(source);
       if (!holdings.length) throw new Error('No valid stock holdings were found in this file.');
       const merged = Object.create(null);
@@ -1844,6 +1915,14 @@
       });
       state.portfolioHoldings = Object.keys(merged).map(function (symbol) { return merged[symbol]; });
       state.portfolioImportName = file.name;
+      const previousAccountValue = state.portfolioAccount && Number(state.portfolioAccount.accountValue);
+      if (accountSummary.accountValue != null) {
+        state.portfolioAccount = Object.assign({}, accountSummary, {
+          previousAccountValue: Number.isFinite(previousAccountValue) ? previousAccountValue : null,
+          previousCapturedAt: state.portfolioAccount && state.portfolioAccount.capturedAt || null
+        });
+        savePortfolioAccount();
+      }
       savePortfolioHoldings();
       renderPortfolio();
       await refreshPortfolioPrices();
@@ -2017,6 +2096,12 @@
       event.target.value = '';
     });
     $('#portfolio-refresh').addEventListener('click', refreshPortfolioPrices);
+    $('#portfolio-account-at-purchase').addEventListener('change', function (event) {
+      const value = parseMoney(event.target.value);
+      if (!Number.isFinite(value) || value < 0) { showToast('Enter a valid account value.'); return; }
+      savePortfolioAccountAtPurchase(value);
+      renderPortfolioAccount();
+    });
     $('#portfolio-holdings').addEventListener('click', function (event) {
       const row = event.target.closest('tr[data-portfolio-symbol]');
       if (!row) return;
