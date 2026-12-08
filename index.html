@@ -13,7 +13,7 @@
           WORKSPACE
         </div>
         <nav class="side-nav" aria-label="Main navigation">
-          <a class="nav-link active" href="#market-dashboard" data-nav="market"><span class="nav-icon">◫</span><span>Market overview</span></a> <a class="nav-link" href="#watchlist-panel" data-nav="watchlist"><span class="nav-icon">☆</span><span>My watchlist</span></a> <a class="nav-link" href="#spike-panel" data-nav="spikes"><span class="nav-icon">⌁</span><span>Spike patterns</span></a>
+          <a class="nav-link active" href="#market-dashboard" data-nav="market"><span class="nav-icon">◫</span><span>Market overview</span></a> <a class="nav-link" href="#watchlist-panel" data-nav="watchlist"><span class="nav-icon">☆</span><span>My watchlist</span></a> <a class="nav-link" href="#spike-panel" data-nav="spikes"><span class="nav-icon">⌁</span><span>Spike patterns</span></a> <a class="nav-link" href="#portfolio-page" data-nav="portfolio"><span class="nav-icon">▤</span><span>Portfolio tracker</span></a>
         </nav>
         <div class="sidebar-spacer">
         </div>
@@ -493,53 +493,7 @@
               Ranked by absolute daily high–low dollar spread. The scan combines multiple Yahoo Finance US equity screeners (up to 250 results each), deduplicates symbols, and ranks available daily ranges. It is broader than your watchlist but does not guarantee every listed security is included; percentage of session open helps compare differently priced stocks.
             </div>
           </article>
-          <article class="panel portfolio-panel" id="portfolio-panel">
-            <div class="panel-header">
-              <div>
-                <div class="panel-kicker">YOUR INVESTMENTS</div>
-                <h2>Portfolio profit tracker</h2>
-                <p class="panel-subtitle">Import an Investopedia portfolio export or HTML snapshot to calculate your holdings' current profit and loss.</p>
-              </div>
-              <div class="portfolio-actions">
-                <span class="analysis-tag" id="portfolio-status">No portfolio imported</span>
-                <button class="text-button" id="portfolio-refresh" type="button">↻ Refresh prices</button>
-              </div>
-            </div>
-            <div class="portfolio-upload">
-              <div>
-                <strong>Upload your portfolio file</strong>
-                <p>Supports Investopedia .mhtml / .html snapshots and .csv exports. Your file is read locally in this browser.</p>
-              </div>
-              <button class="portfolio-file-label" id="portfolio-choose-file" type="button">Choose portfolio file</button>
-              <input id="portfolio-file" type="file" accept=".mhtml,.mht,.html,.htm,.csv,text/html,text/csv,application/x-mimearchive" aria-label="Choose portfolio file">
-            </div>
-            <div class="portfolio-account-summary">
-              <div><span>ACCOUNT VALUE</span><strong id="portfolio-account-value">Not found in file</strong><small id="portfolio-account-captured">Account details are read from the uploaded file</small></div>
-              <div><span>BUYING POWER</span><strong id="portfolio-buying-power">Not found in file</strong></div>
-              <div><span>CASH</span><strong id="portfolio-cash">Not found in file</strong></div>
-              <div><span>ACCOUNT VALUE CHANGE</span><strong id="portfolio-upload-change">Upload another snapshot to compare</strong><small>Change since the previous uploaded snapshot</small></div>
-              <div><span>CHANGE SINCE PURCHASE</span><strong id="portfolio-purchase-change">Enter account value from purchase date</strong><small>Requires the account value recorded when you bought the stock</small></div>
-            </div>
-            <div class="portfolio-purchase-baseline">
-              <label for="portfolio-account-at-purchase">Account value when you bought the stock</label>
-              <input id="portfolio-account-at-purchase" type="number" min="0" step="0.01" placeholder="Enter account value at purchase" value="">
-              <small>The uploaded snapshot contains today's account value, not past account balances. Enter the historical account value to calculate this comparison accurately.</small>
-            </div>
-            <div class="portfolio-summary" id="portfolio-summary">
-              <div><span>INVESTED COST</span><strong id="portfolio-cost">—</strong></div>
-              <div><span>CURRENT VALUE</span><strong id="portfolio-value">—</strong></div>
-              <div><span>TOTAL PROFIT / LOSS</span><strong id="portfolio-profit">—</strong><small id="portfolio-return">Import holdings to begin</small></div>
-            </div>
-            <div class="table-wrap portfolio-table-wrap">
-              <table class="portfolio-table">
-                <thead><tr><th>STOCK</th><th>QUANTITY</th><th>BUY PRICE</th><th>BOUGHT AT</th><th>CURRENT PRICE</th><th>INVESTED</th><th>CURRENT VALUE</th><th>PROFIT / LOSS</th><th>EDIT</th></tr></thead>
-                <tbody id="portfolio-holdings">
-                  <tr><td colspan="9" class="table-empty">Upload an Investopedia portfolio snapshot or CSV to see your holdings.</td></tr>
-                </tbody>
-              </table>
-            </div>
-            <p class="portfolio-footnote">Edit quantity, buy price, or purchase date/time in each row. Use “Use price at time” to look up a historical quote; older purchases use the nearest daily close. Prices may be delayed. Account value, buying power, and cash are imported when the file includes them. Change since previous upload is tracked automatically; change since purchase requires the historical account value. This tracks open stock/ETF holdings only; it does not include closed trades, dividends, fees, taxes, or options.</p>
-          </article>
+          
           <article class="panel watchlist-panel" id="watchlist-panel">
             <div class="panel-header">
               <div>
@@ -644,6 +598,62 @@
             <div class="session-footnote">
               *Extended-hours availability varies by broker and security. NYSE core trading is 9:30 AM–4:00 PM ET on trading days.
             </div>
+          </article>
+        </section>
+        <section class="portfolio-page" id="portfolio-page" aria-label="Portfolio profit tracker">
+          <div class="page-heading portfolio-page-heading">
+            <div>
+              <div class="eyebrow">YOUR INVESTMENTS <span class="eyebrow-line"></span></div>
+              <h1>Portfolio profit tracker</h1>
+              <p class="subheading">Track your holdings, account balance, buying power, cash, and profit or loss separately from the market workspace.</p>
+            </div>
+          </div>
+          <article class="panel portfolio-panel" id="portfolio-panel">
+            <div class="panel-header">
+              <div>
+                <div class="panel-kicker">YOUR INVESTMENTS</div>
+                <h2>Portfolio profit tracker</h2>
+                <p class="panel-subtitle">Import an Investopedia portfolio export or HTML snapshot to calculate your holdings' current profit and loss.</p>
+              </div>
+              <div class="portfolio-actions">
+                <span class="analysis-tag" id="portfolio-status">No portfolio imported</span>
+                <button class="text-button" id="portfolio-refresh" type="button">↻ Refresh prices</button>
+              </div>
+            </div>
+            <div class="portfolio-upload">
+              <div>
+                <strong>Upload your portfolio file</strong>
+                <p>Supports Investopedia .mhtml / .html snapshots and .csv exports. Your file is read locally in this browser.</p>
+              </div>
+              <button class="portfolio-file-label" id="portfolio-choose-file" type="button">Choose portfolio file</button>
+              <input id="portfolio-file" type="file" accept=".mhtml,.mht,.html,.htm,.csv,text/html,text/csv,application/x-mimearchive" aria-label="Choose portfolio file">
+            </div>
+            <div class="portfolio-account-summary">
+              <div><span>ACCOUNT VALUE</span><strong id="portfolio-account-value">Not found in file</strong><small id="portfolio-account-captured">Account details are read from the uploaded file</small></div>
+              <div><span>BUYING POWER</span><strong id="portfolio-buying-power">Not found in file</strong></div>
+              <div><span>CASH</span><strong id="portfolio-cash">Not found in file</strong></div>
+              <div><span>ACCOUNT VALUE CHANGE</span><strong id="portfolio-upload-change">Upload another snapshot to compare</strong><small>Change since the previous uploaded snapshot</small></div>
+              <div><span>CHANGE SINCE PURCHASE</span><strong id="portfolio-purchase-change">Enter account value from purchase date</strong><small>Requires the account value recorded when you bought the stock</small></div>
+            </div>
+            <div class="portfolio-purchase-baseline">
+              <label for="portfolio-account-at-purchase">Account value when you bought the stock</label>
+              <input id="portfolio-account-at-purchase" type="number" min="0" step="0.01" placeholder="Enter account value at purchase" value="">
+              <small>The uploaded snapshot contains today's account value, not past account balances. Enter the historical account value to calculate this comparison accurately.</small>
+            </div>
+            <div class="portfolio-summary" id="portfolio-summary">
+              <div><span>INVESTED COST</span><strong id="portfolio-cost">—</strong></div>
+              <div><span>CURRENT VALUE</span><strong id="portfolio-value">—</strong></div>
+              <div><span>TOTAL PROFIT / LOSS</span><strong id="portfolio-profit">—</strong><small id="portfolio-return">Import holdings to begin</small></div>
+            </div>
+            <div class="table-wrap portfolio-table-wrap">
+              <table class="portfolio-table">
+                <thead><tr><th>STOCK</th><th>QUANTITY</th><th>BUY PRICE</th><th>BOUGHT AT</th><th>CURRENT PRICE</th><th>INVESTED</th><th>CURRENT VALUE</th><th>PROFIT / LOSS</th><th>EDIT</th></tr></thead>
+                <tbody id="portfolio-holdings">
+                  <tr><td colspan="9" class="table-empty">Upload an Investopedia portfolio snapshot or CSV to see your holdings.</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="portfolio-footnote">Edit quantity, buy price, or purchase date/time in each row. Use “Use price at time” to look up a historical quote; older purchases use the nearest daily close. Prices may be delayed. Account value, buying power, and cash are imported when the file includes them. Change since previous upload is tracked automatically; change since purchase requires the historical account value. This tracks open stock/ETF holdings only; it does not include closed trades, dividends, fees, taxes, or options.</p>
           </article>
         </section>
         <footer class="footer">
