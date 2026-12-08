@@ -3235,3 +3235,91 @@ button.fluctuation-row:hover
 {
   min-width:1120px
 }
+
+
+/* Brokerage account snapshot and account-value comparisons */
+.portfolio-account-summary
+{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:9px;
+  margin:12px 0
+}
+.portfolio-account-summary>div
+{
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+  min-width:0;
+  padding:12px;
+  border:1px solid #293947;
+  border-radius:8px;
+  background:#101b26
+}
+.portfolio-account-summary span
+{
+  color:#8193a6;
+  font-size:8px;
+  font-weight:800;
+  letter-spacing:.07em
+}
+.portfolio-account-summary strong
+{
+  color:#e3edf5;
+  font-size:16px;
+  font-variant-numeric:tabular-nums
+}
+.portfolio-account-summary small,.portfolio-purchase-baseline small
+{
+  color:var(--muted);
+  font-size:9px;
+  line-height:1.45
+}
+.portfolio-purchase-baseline
+{
+  display:grid;
+  grid-template-columns:minmax(180px,1fr) minmax(180px,240px);
+  gap:7px 12px;
+  align-items:center;
+  margin:10px 0 14px;
+  padding:12px;
+  border:1px solid #293947;
+  border-radius:8px;
+  background:#101b26
+}
+.portfolio-purchase-baseline label
+{
+  color:#c5d2df;
+  font-size:10px;
+  font-weight:750
+}
+.portfolio-purchase-baseline input
+{
+  min-width:0;
+  padding:8px 10px;
+  border:1px solid #344657;
+  border-radius:6px;
+  background:#0b141e;
+  color:#e4edf5;
+  font:inherit;
+  font-size:11px
+}
+.portfolio-purchase-baseline small
+{
+  grid-column:1/-1
+}
+@media(max-width:660px)
+{
+  .portfolio-account-summary
+  {
+    grid-template-columns:1fr
+  }
+  .portfolio-purchase-baseline
+  {
+    grid-template-columns:1fr
+  }
+  .portfolio-purchase-baseline small
+  {
+    grid-column:auto
+  }
+}
