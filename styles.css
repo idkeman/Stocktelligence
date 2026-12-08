@@ -3323,3 +3323,11 @@ button.fluctuation-row:hover
     grid-column:auto
   }
 }
+
+
+/* Dedicated portfolio tab */
+.portfolio-page{display:none;padding-bottom:24px}
+.portfolio-page .portfolio-panel{width:100%}
+.portfolio-page-heading{padding-top:28px}
+body[data-active-view="portfolio"] .page-heading,body[data-active-view="portfolio"] .ticker-strip,body[data-active-view="portfolio"] .dashboard-grid{display:none}
+body[data-active-view="portfolio"] .portfolio-page{display:block}
