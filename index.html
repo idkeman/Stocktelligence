@@ -621,59 +621,6 @@
               </div>
             </div>
 
-            <section class="investopedia-connection" aria-label="Investopedia read-only connection">
-              <div class="investopedia-connection-heading">
-                <div>
-                  <strong>Connect Investopedia Simulator</strong>
-                  <p>Sync your active simulator portfolio, account value, buying power, cash, share quantities, and purchase prices directly.</p>
-                </div>
-                <span class="analysis-tag" id="investopedia-status">Not connected</span>
-              </div>
-              <div id="broker-auth-panel" class="broker-auth-panel">
-                <p class="broker-panel-copy">Create a Stocktelligence connection account or sign in to protect your Investopedia session.</p>
-                <div class="broker-input-grid">
-                  <label>Email address<input id="broker-auth-email" type="email" autocomplete="username" placeholder="you@example.com"></label>
-                  <label>Password<input id="broker-auth-password" type="password" autocomplete="current-password" placeholder="Stocktelligence password"></label>
-                </div>
-                <div class="broker-button-row">
-                  <button class="portfolio-file-label" id="broker-sign-in" type="button">Sign in</button>
-                  <button class="text-button" id="broker-sign-up" type="button">Create account</button>
-                </div>
-                <small id="broker-auth-message" class="broker-status-message">Your Stocktelligence login is separate from your Investopedia login.</small>
-              </div>
-              <div id="investopedia-connect-panel" hidden>
-                <div id="investopedia-connect-fields">
-                  <div id="investopedia-email-step">
-                    <div class="broker-input-grid">
-                      <label>Investopedia email address<input id="investopedia-email" type="email" autocomplete="email" placeholder="Email used for Investopedia"></label>
-                    </div>
-                    <div class="broker-button-row">
-                      <button class="portfolio-file-label" id="investopedia-connect" type="button">Send verification code</button>
-                      <span class="broker-status-message">Investopedia uses passwordless email verification. Your Investopedia password is not requested.</span>
-                    </div>
-                  </div>
-                  <div id="investopedia-code-step" hidden>
-                    <div class="broker-input-grid">
-                      <label>Email verification code<input id="investopedia-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="Enter the code from your email"></label>
-                    </div>
-                    <div class="broker-button-row">
-                      <button class="portfolio-file-label" id="investopedia-verify" type="button">Verify code & connect</button>
-                      <button class="text-button" id="investopedia-resend" type="button">Send a new code</button>
-                    </div>
-                    <small class="broker-status-message" id="investopedia-code-message">Check your inbox for the five-digit code from Investopedia.</small>
-                  </div>
-                </div>
-                <div id="investopedia-connected-controls" class="broker-connected-controls" hidden>
-                  <span id="investopedia-connected-label">Connected</span>
-                  <div class="broker-button-row">
-                    <button class="portfolio-file-label" id="investopedia-sync" type="button">↻ Sync now</button>
-                    <button class="text-button" id="investopedia-disconnect" type="button">Disconnect Investopedia</button>
-                  </div>
-                </div>
-                <button class="text-button broker-sign-out" id="broker-sign-out" type="button">Sign out of Stocktelligence</button>
-              </div>
-              <small class="investopedia-security-note">Read-only integration: Stocktelligence requests portfolio and account data only. It does not place, edit, or cancel trades. Your Investopedia session is encrypted before storage in Supabase and is never sent to the public page.</small>
-            </section>
             <div class="portfolio-upload">
               <div>
                 <strong>Upload your portfolio file</strong>
