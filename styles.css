@@ -3414,3 +3414,6 @@ body[data-active-view="portfolio"] .portfolio-page{display:block}
   .investopedia-connection-heading{align-items:flex-start;flex-direction:column}
   .broker-connected-controls{align-items:flex-start;flex-direction:column}
 }
+
+#investopedia-connect-fields [hidden]{display:none!important}
+#investopedia-code{letter-spacing:.18em;font-variant-numeric:tabular-nums}
