@@ -24,7 +24,7 @@
     quotes: Object.create(null), quoteErrors: Object.create(null), tickerPulseSymbols: loadTickerPulseSymbols(),
     chartBars: [], chartMeta: null, spikeSamples: [], plummetSamples: [],
     spikeCache: Object.create(null), spikePromises: Object.create(null), longTermCache: Object.create(null), longTermPromises: Object.create(null), chartToken: 0, searchToken: 0,
-    searchTimer: null, refreshTimer: null, chartRefreshTimer: null, spikeRefreshTimer: null, toastTimer: null,
+    searchTimer: null, refreshTimer: null, chartRefreshTimer: null, spikeRefreshTimer: null, longTermRefreshTimer: null, toastTimer: null,
     quoteRefreshInFlight: false,
     lastUpdated: null, hoverIndex: null,
     newsCache: Object.create(null), newsPromises: Object.create(null), newsRefreshTimer: null, newsToken: 0,
