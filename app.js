@@ -29,7 +29,8 @@
     lastUpdated: null, hoverIndex: null,
     newsCache: Object.create(null), newsPromises: Object.create(null), newsRefreshTimer: null, newsToken: 0,
     marketFluctuationLeaders: [], marketScanUniverseCount: 0, marketScanInFlight: false, marketScanUpdatedAt: 0, marketScanError: '', marketScanTimer: null,
-    marketCatalysts: [], marketCatalystUpdatedAt: 0, marketCatalystError: '', marketCatalystInFlight: false, marketCatalystTimer: null, marketPulseSymbols: loadMarketPulseSymbols()
+    marketCatalysts: [], marketCatalystUpdatedAt: 0, marketCatalystError: '', marketCatalystInFlight: false, marketCatalystTimer: null, marketPulseSymbols: loadMarketPulseSymbols(),
+    portfolioHoldings: loadPortfolioHoldings(), portfolioImportName: '', portfolioRefreshInFlight: false
   };
 
   function validSymbol(symbol) { return /^[A-Z][A-Z0-9.-]{0,9}$/.test(symbol); }
@@ -1027,6 +1028,7 @@
       renderSelectedActionSignal();
       renderLongTermPanel();
       renderTickerStrip();
+      renderPortfolio();
       updateMarketClock(selectedResult ? selectedResult.meta : null);
       updateLastUpdated();
       const connected = results.some(function (result) { return !result.error; });
@@ -1489,6 +1491,194 @@
     input.value = ''; closeSearchResults();
   }
 
+
+  function loadPortfolioHoldings() {
+    try {
+      const saved = JSON.parse(localStorage.getItem('stocktelligence-portfolio-holdings') || '[]');
+      if (!Array.isArray(saved)) return [];
+      return saved.filter(function (item) {
+        return item && validSymbol(item.symbol) && Number(item.quantity) > 0 && Number(item.purchasePrice) >= 0;
+      }).map(function (item) {
+        return { symbol: String(item.symbol).toUpperCase(), name: String(item.name || item.symbol),
+          quantity: Number(item.quantity), purchasePrice: Number(item.purchasePrice) };
+      });
+    } catch (error) { return []; }
+  }
+
+  function savePortfolioHoldings() {
+    try {
+      localStorage.setItem('stocktelligence-portfolio-holdings', JSON.stringify(state.portfolioHoldings));
+    } catch (error) { showToast('Could not save portfolio in this browser.'); }
+  }
+
+  function parseMoney(value) {
+    const cleaned = String(value == null ? '' : value).replace(/[$,\\s]/g, '').replace(/[()]/g, function (part) { return part === '(' ? '-' : ''; });
+    const number = Number(cleaned);
+    return Number.isFinite(number) ? number : NaN;
+  }
+
+  function decodeQuotedPrintable(value) {
+    return value.replace(/=\\r?\\n/g, '').replace(/=([0-9a-f]{2})/gi, function (_, hex) {
+      return String.fromCharCode(parseInt(hex, 16));
+    });
+  }
+
+  function extractMhtmlHtml(source) {
+    const htmlStart = source.search(/Content-Type:\\s*text\\/html/i);
+    if (htmlStart < 0) return source;
+    const headerEnd = source.indexOf('\\n\\n', htmlStart);
+    if (headerEnd < 0) return source;
+    const bodyStart = headerEnd + 2;
+    const nextBoundary = source.indexOf('------MultipartBoundary', bodyStart);
+    const body = source.slice(bodyStart, nextBoundary < 0 ? undefined : nextBoundary).replace(/\\r?\\n--+\\s*$/, '');
+    return /Content-Transfer-Encoding:\\s*quoted-printable/i.test(source.slice(htmlStart, headerEnd))
+      ? decodeQuotedPrintable(body) : body;
+  }
+
+  function parsePortfolioHtml(source) {
+    const parsed = new DOMParser().parseFromString(extractMhtmlHtml(source), 'text/html');
+    const tables = Array.from(parsed.querySelectorAll('table'));
+    let holdingsTable = null;
+    for (const table of tables) {
+      const headers = Array.from(table.querySelectorAll('thead th')).map(function (cell) {
+        return cell.textContent.trim().toLowerCase().replace(/[^a-z]/g, '');
+      });
+      if (headers.includes('symbol') && headers.includes('purchaseprice') && headers.includes('qty')) {
+        holdingsTable = table; break;
+      }
+    }
+    if (!holdingsTable) throw new Error('Could not find an Investopedia holdings table with Symbol, Purchase Price, and QTY columns.');
+    return Array.from(holdingsTable.querySelectorAll('tbody tr')).map(function (row) {
+      const symbolCell = row.querySelector('[data-cy="symbol"]') || row.cells[0];
+      const symbol = (symbolCell ? symbolCell.textContent : '').trim().toUpperCase();
+      const nameCell = row.querySelector('[data-cy="description"]') || row.cells[1];
+      const purchaseCell = row.querySelector('[data-cy="purchase-price"]') || row.cells[4];
+      const quantityCell = row.querySelector('[data-cy="quantity"]') || row.cells[5];
+      const purchasePrice = parseMoney(purchaseCell && purchaseCell.textContent);
+      const quantity = parseMoney(quantityCell && quantityCell.textContent);
+      if (!validSymbol(symbol) || !(purchasePrice >= 0) || !(quantity > 0)) return null;
+      return { symbol: symbol, name: (nameCell && nameCell.textContent.trim()) || symbol,
+        purchasePrice: purchasePrice, quantity: quantity };
+    }).filter(Boolean);
+  }
+
+  function parsePortfolioCsv(source) {
+    const rows = source.replace(/^\\uFEFF/, '').split(/\\r?\\n/).filter(Boolean).map(function (line) {
+      const cells = []; let current = ''; let quoted = false;
+      for (let i = 0; i < line.length; i += 1) {
+        const char = line[i];
+        if (char === '"' && line[i + 1] === '"' && quoted) { current += '"'; i += 1; }
+        else if (char === '"') quoted = !quoted;
+        else if (char === ',' && !quoted) { cells.push(current); current = ''; }
+        else current += char;
+      }
+      cells.push(current); return cells;
+    });
+    if (rows.length < 2) throw new Error('The CSV file does not contain any holding rows.');
+    const headers = rows[0].map(function (value) { return value.trim().toLowerCase().replace(/[^a-z]/g, ''); });
+    function column(names) { return headers.findIndex(function (header) { return names.includes(header); }); }
+    const symbolIndex = column(['symbol', 'ticker', 'stock', 'ticker symbol']);
+    const quantityIndex = column(['qty', 'quantity', 'shares', 'sharequantity']);
+    const priceIndex = column(['purchaseprice', 'buyprice', 'averagecost', 'costbasis', 'pricepaid']);
+    if (symbolIndex < 0 || quantityIndex < 0 || priceIndex < 0) {
+      throw new Error('CSV needs columns for ticker/symbol, quantity/shares, and purchase price/average cost.');
+    }
+    return rows.slice(1).map(function (row) {
+      const symbol = String(row[symbolIndex] || '').trim().toUpperCase();
+      const quantity = parseMoney(row[quantityIndex]);
+      const purchasePrice = parseMoney(row[priceIndex]);
+      if (!validSymbol(symbol) || !(quantity > 0) || !(purchasePrice >= 0)) return null;
+      return { symbol: symbol, name: symbol, quantity: quantity, purchasePrice: purchasePrice };
+    }).filter(Boolean);
+  }
+
+  function renderPortfolio() {
+    const holdings = state.portfolioHoldings;
+    const body = $('#portfolio-holdings');
+    if (!body) return;
+    if (!holdings.length) {
+      body.innerHTML = '<tr><td colspan="7" class="table-empty">Upload an Investopedia portfolio snapshot or CSV to see your holdings.</td></tr>';
+      $('#portfolio-cost').textContent = '—';
+      $('#portfolio-value').textContent = '—';
+      $('#portfolio-profit').textContent = '—';
+      $('#portfolio-return').textContent = 'Import holdings to begin';
+      $('#portfolio-status').textContent = 'No portfolio imported';
+      return;
+    }
+    let totalCost = 0; let totalValue = 0; let pricedCount = 0;
+    body.innerHTML = holdings.map(function (holding) {
+      const cost = holding.purchasePrice * holding.quantity;
+      const quote = state.quotes[holding.symbol];
+      const currentPrice = quote && Number.isFinite(quote.price) ? quote.price : NaN;
+      const currentValue = currentPrice * holding.quantity;
+      const profit = currentValue - cost;
+      totalCost += cost;
+      if (Number.isFinite(currentPrice)) { totalValue += currentValue; pricedCount += 1; }
+      const profitClass = Number.isFinite(profit) ? (profit >= 0 ? 'change-up' : 'change-down') : '';
+      return '<tr><td><strong>' + escapeHtml(holding.symbol) + '</strong><small class="portfolio-company-name">' + escapeHtml(holding.name) + '</small></td>' +
+        '<td>' + Number(holding.quantity).toLocaleString('en-US') + '</td><td>' + currency(holding.purchasePrice) + '</td>' +
+        '<td>' + (Number.isFinite(currentPrice) ? currency(currentPrice) : 'Loading…') + '</td>' +
+        '<td>' + currency(cost) + '</td><td>' + (Number.isFinite(currentValue) ? currency(currentValue) : '—') + '</td>' +
+        '<td class="' + profitClass + '">' + (Number.isFinite(profit) ? (profit >= 0 ? '+' : '−') + currency(Math.abs(profit)) : '—') + '</td></tr>';
+    }).join('');
+    const totalProfit = totalValue - totalCost;
+    $('#portfolio-cost').textContent = currency(totalCost);
+    $('#portfolio-value').textContent = pricedCount === holdings.length ? currency(totalValue) : 'Partial quotes';
+    $('#portfolio-profit').textContent = pricedCount === holdings.length ? (totalProfit >= 0 ? '+' : '−') + currency(Math.abs(totalProfit)) : '—';
+    $('#portfolio-profit').className = pricedCount === holdings.length ? (totalProfit >= 0 ? 'change-up' : 'change-down') : '';
+    $('#portfolio-return').textContent = pricedCount === holdings.length && totalCost > 0
+      ? (totalProfit / totalCost * 100).toFixed(2) + '% overall return' : pricedCount + ' of ' + holdings.length + ' holdings priced';
+    $('#portfolio-status').textContent = (state.portfolioImportName || 'Portfolio') + ' · ' + holdings.length + ' holdings';
+  }
+
+  async function refreshPortfolioPrices() {
+    if (state.portfolioRefreshInFlight || !state.portfolioHoldings.length) return;
+    state.portfolioRefreshInFlight = true;
+    $('#portfolio-status').textContent = 'Refreshing prices…';
+    const symbols = Array.from(new Set(state.portfolioHoldings.map(function (item) { return item.symbol; })));
+    await Promise.all(symbols.map(async function (symbol) {
+      try {
+        const payload = await getChart(symbol, '1d', '1m');
+        state.quotes[symbol] = normalizeQuote(symbol, payload);
+      } catch (error) {
+        state.quoteErrors[symbol] = error.message || 'Quote unavailable';
+      }
+    }));
+    state.portfolioRefreshInFlight = false;
+    renderPortfolio();
+  }
+
+  async function importPortfolioFile(file) {
+    if (!file) return;
+    const status = $('#portfolio-status');
+    status.textContent = 'Reading file…';
+    try {
+      const source = await file.text();
+      const isCsv = /\\.csv$/i.test(file.name) || /^\\s*(symbol|ticker|stock)\\s*,/i.test(source);
+      const holdings = isCsv ? parsePortfolioCsv(source) : parsePortfolioHtml(source);
+      if (!holdings.length) throw new Error('No valid stock holdings were found in this file.');
+      const merged = Object.create(null);
+      holdings.forEach(function (holding) {
+        if (!merged[holding.symbol]) merged[holding.symbol] = Object.assign({}, holding);
+        else {
+          const previous = merged[holding.symbol];
+          const totalQuantity = previous.quantity + holding.quantity;
+          previous.purchasePrice = (previous.purchasePrice * previous.quantity + holding.purchasePrice * holding.quantity) / totalQuantity;
+          previous.quantity = totalQuantity;
+        }
+      });
+      state.portfolioHoldings = Object.keys(merged).map(function (symbol) { return merged[symbol]; });
+      state.portfolioImportName = file.name;
+      savePortfolioHoldings();
+      renderPortfolio();
+      await refreshPortfolioPrices();
+      showToast('Imported ' + state.portfolioHoldings.length + ' portfolio holdings.');
+    } catch (error) {
+      status.textContent = 'Import failed';
+      showToast(error.message || 'Could not read this portfolio file.');
+    }
+  }
+
   function setupSidebarResize() {
     const sidebar = $('.sidebar');
     const handle = $('#sidebar-resize-handle');
@@ -1642,6 +1832,9 @@
   function bindEvents() {
     setupSidebarResize();
     setupIntradayResizePersistence();
+    renderPortfolio();
+    $('#portfolio-file').addEventListener('change', function (event) { importPortfolioFile(event.target.files && event.target.files[0]); });
+    $('#portfolio-refresh').addEventListener('click', refreshPortfolioPrices);
     $('#search-form').addEventListener('submit', function (event) {
       event.preventDefault(); submitSearch();
     });
@@ -1721,6 +1914,7 @@
         refreshLongTermHistory(false);
         loadCompanyNews(false);
         loadMarketFluctuationLeaders(false);
+        refreshPortfolioPrices();
       }
     });
   }
