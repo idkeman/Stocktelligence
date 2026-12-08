@@ -1791,14 +1791,14 @@
       $('#portfolio-value').textContent = '—';
       $('#portfolio-profit').textContent = '—';
       $('#portfolio-return').textContent = 'Import holdings to begin';
-      $('#portfolio-status').textContent = state.investopediaConnected ? 'Connected · no stock holdings' : 'No portfolio imported';
+      $('#portfolio-status').textContent = 'No portfolio imported';
       return;
     }
     let totalCost = 0; let totalValue = 0; let pricedCount = 0;
     body.innerHTML = holdings.map(function (holding) {
       const cost = holding.purchasePrice * holding.quantity;
       const quote = state.quotes[holding.symbol];
-      const brokerPrice = state.investopediaPrices[holding.symbol];
+      const brokerPrice = null;
       const currentPrice = Number.isFinite(brokerPrice) ? brokerPrice : quote && Number.isFinite(quote.price) ? quote.price : NaN;
       const currentValue = currentPrice * holding.quantity;
       const profit = currentValue - cost;
@@ -1895,34 +1895,7 @@
   }
 
 
-  function loadSupabaseAuthSession() {
-    try {
-      const saved = JSON.parse(localStorage.getItem('stocktelligence-supabase-session') || 'null');
-      return saved && saved.access_token && saved.refresh_token ? saved : null;
-    } catch (error) { return null; }
-  }
-
-  function saveSupabaseAuthSession(session) {
-    state.supabaseAuthSession = session;
-    try {
-      if (session) localStorage.setItem('stocktelligence-supabase-session', JSON.stringify(session));
-      else localStorage.removeItem('stocktelligence-supabase-session');
-    } catch (error) {
-      showToast('Could not save the Stocktelligence sign-in session in this browser.');
-    }
-  }
-
-  function normalizeSupabaseSession(payload) {
-    if (!payload || !payload.access_token || !payload.refresh_token) return null;
-    return {
-      access_token: payload.access_token,
-      refresh_token: payload.refresh_token,
-      expires_at: Number(payload.expires_at) || Math.floor(Date.now() / 1000) + (Number(payload.expires_in) || 3600)
-    };
-  }
-
   async function refreshPortfolioPrices() {
-    if (state.investopediaConnected) return syncInvestopediaPortfolio(false);
     if (state.portfolioRefreshInFlight || !state.portfolioHoldings.length) return;
     state.portfolioRefreshInFlight = true;
     $('#portfolio-status').textContent = 'Refreshing prices…';
@@ -2133,15 +2106,6 @@
     setupSidebarResize();
     setupIntradayResizePersistence();
     renderPortfolio();
-    renderInvestopediaConnection();
-    $('#broker-sign-in').addEventListener('click', signInStocktelligence);
-    $('#broker-sign-up').addEventListener('click', signUpStocktelligence);
-    $('#investopedia-connect').addEventListener('click', connectInvestopedia);
-    $('#investopedia-verify').addEventListener('click', verifyInvestopediaCode);
-    $('#investopedia-resend').addEventListener('click', resendInvestopediaCode);
-    $('#investopedia-sync').addEventListener('click', function () { syncInvestopediaPortfolio(false); });
-    $('#investopedia-disconnect').addEventListener('click', disconnectInvestopedia);
-    $('#broker-sign-out').addEventListener('click', signOutStocktelligence);
     const portfolioFileInput = $('#portfolio-file');
     $('#portfolio-choose-file').addEventListener('click', function () { portfolioFileInput.click(); });
     portfolioFileInput.addEventListener('change', function (event) {
@@ -2292,11 +2256,6 @@
         return loadMarketFluctuationLeaders(true);
       });
     }, 5 * 60 * 1000);
-    state.investopediaSyncTimer = setInterval(function () {
-      if (!document.hidden && state.investopediaConnected) runBackgroundTask('Investopedia portfolio sync', function () {
-        return syncInvestopediaPortfolio(true);
-      });
-    }, 5 * 60 * 1000);
     state.marketCatalystTimer = setInterval(function () {
       if (!document.hidden) runBackgroundTask('market news refresh', function () {
         return loadMarketCatalysts(true);
@@ -2331,7 +2290,6 @@
     runBackgroundTask('initial long-term history load', function () {
       return refreshLongTermHistory(false);
     });
-    runBackgroundTask('Investopedia connection check', initializeInvestopediaConnection);
   }
 
   document.addEventListener('DOMContentLoaded', init);
