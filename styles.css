@@ -3176,3 +3176,62 @@ button.fluctuation-row:hover
     justify-content:flex-start
   }
 }
+
+
+/* Editable portfolio holdings and historical purchase-time lookup */
+.portfolio-edit-input
+{
+  width:88px;
+  min-width:74px;
+  box-sizing:border-box;
+  padding:7px 6px;
+  border:1px solid #344657;
+  border-radius:6px;
+  background:#0b141e;
+  color:#e4edf5;
+  font:inherit;
+  font-size:10px;
+  font-variant-numeric:tabular-nums
+}
+.portfolio-date-input
+{
+  width:178px
+}
+.portfolio-edit-input:focus
+{
+  outline:1px solid #62d6ad;
+  border-color:#62d6ad
+}
+.portfolio-edit-actions
+{
+  display:flex;
+  flex-direction:column;
+  gap:5px;
+  min-width:116px
+}
+.portfolio-edit-actions button
+{
+  padding:6px 8px;
+  border:1px solid #355064;
+  border-radius:6px;
+  background:#1b3040;
+  color:#dce7f1;
+  font-size:9px;
+  font-weight:750;
+  white-space:nowrap;
+  cursor:pointer
+}
+.portfolio-edit-actions button:hover
+{
+  border-color:#62d6ad;
+  color:#75d8b4
+}
+.portfolio-edit-actions button:disabled
+{
+  opacity:.6;
+  cursor:wait
+}
+.portfolio-table
+{
+  min-width:1120px
+}
