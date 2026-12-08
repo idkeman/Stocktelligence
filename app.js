@@ -2117,7 +2117,7 @@
     button.textContent = 'Sending code…';
     $('#investopedia-status').textContent = 'Waiting for verification';
     try {
-      const payload = await callInvestopediaFunction('connect-start', { email: email });
+      const payload = await callInvestopediaFunction('connect-start', { email: email, browserUserAgent: navigator.userAgent });
       state.investopediaOtpPending = true;
       renderInvestopediaConnection(payload.message || 'Enter the verification code sent by Investopedia.');
       $('#investopedia-code-message').textContent = payload.message || 'Check your email for the verification code.';
