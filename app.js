@@ -2,6 +2,9 @@
 
 (function () {
   const API_ROOT = 'https://proxy.cors.dev/https://query1.finance.yahoo.com';
+  const SUPABASE_URL = 'https://dkwmkvruzebnqlmvwzhy.supabase.co';
+  const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_Tur9X4MaQjH__4DnEtwAAQ_Xy9xVl5P';
+  const INVESTOPEDIA_FUNCTION_URL = SUPABASE_URL + '/functions/v1/investopedia-portfolio';
   const MARKET_TZ = 'America/New_York';
   const DEFAULT_WATCHLIST = ['AAPL', 'MSFT', 'NVDA', 'TSLA', 'AMZN', 'GOOGL'];
   const RANGES = {
@@ -30,7 +33,8 @@
     newsCache: Object.create(null), newsPromises: Object.create(null), newsRefreshTimer: null, newsToken: 0,
     marketFluctuationLeaders: [], marketScanUniverseCount: 0, marketScanInFlight: false, marketScanUpdatedAt: 0, marketScanError: '', marketScanTimer: null,
     marketCatalysts: [], marketCatalystUpdatedAt: 0, marketCatalystError: '', marketCatalystInFlight: false, marketCatalystTimer: null, marketPulseSymbols: loadMarketPulseSymbols(),
-    portfolioHoldings: loadPortfolioHoldings(), portfolioImportName: '', portfolioRefreshInFlight: false, portfolioAccount: loadPortfolioAccount(), portfolioAccountAtPurchase: loadPortfolioAccountAtPurchase()
+    portfolioHoldings: loadPortfolioHoldings(), portfolioImportName: '', portfolioRefreshInFlight: false, portfolioAccount: loadPortfolioAccount(), portfolioAccountAtPurchase: loadPortfolioAccountAtPurchase(),
+    supabaseAuthSession: loadSupabaseAuthSession(), investopediaConnected: false, investopediaSyncInFlight: false, investopediaSyncTimer: null, investopediaPrices: Object.create(null)
   };
 
   function validSymbol(symbol) { return /^[A-Z][A-Z0-9.-]{0,9}$/.test(symbol); }
@@ -1774,7 +1778,7 @@
     const sincePurchase = value != null && purchase != null ? value - purchase : null;
     $('#portfolio-purchase-change').textContent = sincePurchase == null ? 'Enter account value from purchase date' : (sincePurchase >= 0 ? '+' : '−') + currency(Math.abs(sincePurchase)) + ' since purchase';
     $('#portfolio-purchase-change').className = sincePurchase == null ? '' : (sincePurchase >= 0 ? 'change-up' : 'change-down');
-    $('#portfolio-account-captured').textContent = account && account.capturedAt ? 'Snapshot captured ' + new Date(account.capturedAt).toLocaleString() : 'Account details are read from the uploaded file';
+    $('#portfolio-account-captured').textContent = account && account.source === 'Investopedia' && account.capturedAt ? 'Synced from Investopedia ' + new Date(account.capturedAt).toLocaleString() : account && account.capturedAt ? 'Snapshot captured ' + new Date(account.capturedAt).toLocaleString() : 'Account details are read from the uploaded file';
   }
 
   function renderPortfolio() {
@@ -1788,14 +1792,15 @@
       $('#portfolio-value').textContent = '—';
       $('#portfolio-profit').textContent = '—';
       $('#portfolio-return').textContent = 'Import holdings to begin';
-      $('#portfolio-status').textContent = 'No portfolio imported';
+      $('#portfolio-status').textContent = state.investopediaConnected ? 'Connected · no stock holdings' : 'No portfolio imported';
       return;
     }
     let totalCost = 0; let totalValue = 0; let pricedCount = 0;
     body.innerHTML = holdings.map(function (holding) {
       const cost = holding.purchasePrice * holding.quantity;
       const quote = state.quotes[holding.symbol];
-      const currentPrice = quote && Number.isFinite(quote.price) ? quote.price : NaN;
+      const brokerPrice = state.investopediaPrices[holding.symbol];
+      const currentPrice = Number.isFinite(brokerPrice) ? brokerPrice : quote && Number.isFinite(quote.price) ? quote.price : NaN;
       const currentValue = currentPrice * holding.quantity;
       const profit = currentValue - cost;
       totalCost += cost;
@@ -1890,7 +1895,258 @@
     }
   }
 
+
+  function loadSupabaseAuthSession() {
+    try {
+      const saved = JSON.parse(localStorage.getItem('stocktelligence-supabase-session') || 'null');
+      return saved && saved.access_token && saved.refresh_token ? saved : null;
+    } catch (error) { return null; }
+  }
+
+  function saveSupabaseAuthSession(session) {
+    state.supabaseAuthSession = session;
+    try {
+      if (session) localStorage.setItem('stocktelligence-supabase-session', JSON.stringify(session));
+      else localStorage.removeItem('stocktelligence-supabase-session');
+    } catch (error) {
+      showToast('Could not save the Stocktelligence sign-in session in this browser.');
+    }
+  }
+
+  function normalizeSupabaseSession(payload) {
+    if (!payload || !payload.access_token || !payload.refresh_token) return null;
+    return {
+      access_token: payload.access_token,
+      refresh_token: payload.refresh_token,
+      expires_at: Number(payload.expires_at) || Math.floor(Date.now() / 1000) + (Number(payload.expires_in) || 3600)
+    };
+  }
+
+  async function supabaseAuthRequest(path, body) {
+    const response = await fetch(SUPABASE_URL + '/auth/v1' + path, {
+      method: 'POST',
+      headers: { apikey: SUPABASE_PUBLISHABLE_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    const payload = await response.json().catch(function () { return {}; });
+    if (!response.ok) {
+      throw new Error(payload.msg || payload.message || payload.error_description || payload.error || 'Stocktelligence sign-in failed.');
+    }
+    return payload;
+  }
+
+  async function ensureSupabaseAuthSession() {
+    let session = state.supabaseAuthSession;
+    if (!session) return null;
+    if (Number(session.expires_at || 0) > Math.floor(Date.now() / 1000) + 60) return session;
+    try {
+      const refreshed = await supabaseAuthRequest('/token?grant_type=refresh_token', { refresh_token: session.refresh_token });
+      session = normalizeSupabaseSession(refreshed);
+      saveSupabaseAuthSession(session);
+      return session;
+    } catch (error) {
+      saveSupabaseAuthSession(null);
+      state.investopediaConnected = false;
+      renderInvestopediaConnection();
+      throw new Error('Your Stocktelligence session expired. Sign in again.');
+    }
+  }
+
+  async function callInvestopediaFunction(action, extra) {
+    const session = await ensureSupabaseAuthSession();
+    if (!session) throw new Error('Sign in to Stocktelligence first.');
+    const response = await fetch(INVESTOPEDIA_FUNCTION_URL, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_PUBLISHABLE_KEY,
+        Authorization: 'Bearer ' + session.access_token,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(Object.assign({ action: action }, extra || {}))
+    });
+    const payload = await response.json().catch(function () { return {}; });
+    if (!response.ok) throw new Error(payload.error || 'Investopedia connection request failed.');
+    return payload;
+  }
+
+  function renderInvestopediaConnection(message) {
+    const signedIn = !!state.supabaseAuthSession;
+    const authPanel = $('#broker-auth-panel');
+    const connectPanel = $('#investopedia-connect-panel');
+    if (authPanel) authPanel.hidden = signedIn;
+    if (connectPanel) connectPanel.hidden = !signedIn;
+    const fields = $('#investopedia-connect-fields');
+    const controls = $('#investopedia-connected-controls');
+    if (fields) fields.hidden = state.investopediaConnected;
+    if (controls) controls.hidden = !state.investopediaConnected;
+    const status = $('#investopedia-status');
+    if (status) status.textContent = state.investopediaConnected ? 'Connected' : signedIn ? 'Stocktelligence signed in' : 'Not connected';
+    if (message) {
+      const target = signedIn ? $('#investopedia-connected-label') : $('#broker-auth-message');
+      if (target) target.textContent = message;
+    }
+  }
+
+  async function signInStocktelligence() {
+    const email = $('#broker-auth-email').value.trim();
+    const password = $('#broker-auth-password').value;
+    if (!email || !password) { $('#broker-auth-message').textContent = 'Enter your email and Stocktelligence password.'; return; }
+    $('#broker-auth-message').textContent = 'Signing in…';
+    try {
+      const payload = await supabaseAuthRequest('/token?grant_type=password', { email: email, password: password });
+      const session = normalizeSupabaseSession(payload);
+      if (!session) throw new Error('The sign-in response did not include a session.');
+      saveSupabaseAuthSession(session);
+      $('#broker-auth-password').value = '';
+      renderInvestopediaConnection('Signed in. Connect your Investopedia account below.');
+      await initializeInvestopediaConnection();
+    } catch (error) {
+      $('#broker-auth-message').textContent = error.message || 'Could not sign in.';
+    }
+  }
+
+  async function signUpStocktelligence() {
+    const email = $('#broker-auth-email').value.trim();
+    const password = $('#broker-auth-password').value;
+    if (!email || !password) { $('#broker-auth-message').textContent = 'Enter an email and choose a Stocktelligence password.'; return; }
+    if (password.length < 8) { $('#broker-auth-message').textContent = 'Use a password with at least 8 characters.'; return; }
+    $('#broker-auth-message').textContent = 'Creating your account…';
+    try {
+      const payload = await supabaseAuthRequest('/signup', { email: email, password: password });
+      const session = normalizeSupabaseSession(payload);
+      $('#broker-auth-password').value = '';
+      if (session) {
+        saveSupabaseAuthSession(session);
+        renderInvestopediaConnection('Account created. Connect your Investopedia account below.');
+      } else {
+        $('#broker-auth-message').textContent = 'Account created. Check your email to confirm it, then sign in here.';
+      }
+    } catch (error) {
+      $('#broker-auth-message').textContent = error.message || 'Could not create your account.';
+    }
+  }
+
+  function applyInvestopediaPortfolio(payload) {
+    const previousAccount = state.portfolioAccount;
+    const previousValue = previousAccount && Number.isFinite(Number(previousAccount.accountValue))
+      ? Number(previousAccount.accountValue) : null;
+    const previousCapturedAt = previousAccount && previousAccount.capturedAt || null;
+    const previousHoldings = Object.create(null);
+    state.portfolioHoldings.forEach(function (holding) { previousHoldings[holding.symbol] = holding; });
+
+    state.investopediaPrices = Object.create(null);
+    state.portfolioHoldings = (payload.holdings || []).map(function (holding) {
+      const symbol = String(holding.symbol || '').toUpperCase();
+      if (Number.isFinite(Number(holding.currentPrice))) state.investopediaPrices[symbol] = Number(holding.currentPrice);
+      const old = previousHoldings[symbol];
+      return {
+        symbol: symbol,
+        name: String(holding.name || symbol),
+        quantity: Number(holding.quantity),
+        purchasePrice: Number(holding.purchasePrice),
+        purchaseAt: old && old.purchaseAt || ''
+      };
+    }).filter(function (holding) {
+      return validSymbol(holding.symbol) && holding.quantity > 0 && Number.isFinite(holding.purchasePrice);
+    });
+
+    state.portfolioAccount = Object.assign({}, payload.account || {}, {
+      previousAccountValue: previousValue,
+      previousCapturedAt: previousCapturedAt,
+      capturedAt: Date.now(),
+      source: 'Investopedia'
+    });
+    state.portfolioImportName = 'Investopedia · ' + String(payload.portfolio && payload.portfolio.name || 'Simulator portfolio');
+    state.investopediaConnected = true;
+    savePortfolioHoldings();
+    savePortfolioAccount();
+    renderPortfolio();
+    renderInvestopediaConnection('Connected to ' + String(payload.portfolio && payload.portfolio.name || 'your simulator portfolio') +
+      ' · Last sync ' + new Date(payload.syncedAt || Date.now()).toLocaleTimeString());
+  }
+
+  async function syncInvestopediaPortfolio(silent) {
+    if (state.investopediaSyncInFlight || !state.supabaseAuthSession) return;
+    state.investopediaSyncInFlight = true;
+    if (!silent) {
+      $('#portfolio-status').textContent = 'Syncing Investopedia…';
+      $('#investopedia-status').textContent = 'Syncing';
+    }
+    try {
+      const payload = await callInvestopediaFunction('sync');
+      if (!payload.connected) throw new Error('Connect your Investopedia account first.');
+      applyInvestopediaPortfolio(payload);
+      if (!silent) showToast('Investopedia portfolio synced.');
+    } catch (error) {
+      if (/connect your investopedia/i.test(error.message)) {
+        state.investopediaConnected = false;
+        renderInvestopediaConnection(error.message);
+      } else {
+        $('#investopedia-status').textContent = 'Sync issue';
+        const label = $('#investopedia-connected-label');
+        if (label) label.textContent = error.message || 'Could not sync Investopedia.';
+        if (!silent) showToast(error.message || 'Could not sync Investopedia.');
+      }
+    } finally {
+      state.investopediaSyncInFlight = false;
+    }
+  }
+
+  async function initializeInvestopediaConnection() {
+    renderInvestopediaConnection();
+    if (!state.supabaseAuthSession) return;
+    try {
+      const status = await callInvestopediaFunction('status');
+      state.investopediaConnected = !!status.connected;
+      renderInvestopediaConnection(status.connected ? 'Investopedia connection found. Syncing portfolio…' : 'Sign in to Investopedia to connect your portfolio.');
+      if (status.connected) await syncInvestopediaPortfolio(true);
+    } catch (error) {
+      renderInvestopediaConnection(error.message || 'Could not check the saved connection.');
+    }
+  }
+
+  async function connectInvestopedia() {
+    const username = $('#investopedia-username').value.trim();
+    const password = $('#investopedia-password').value;
+    if (!username || !password) { showToast('Enter your Investopedia username and password.'); return; }
+    $('#investopedia-connect').disabled = true;
+    $('#investopedia-connect').textContent = 'Connecting…';
+    $('#investopedia-status').textContent = 'Connecting';
+    try {
+      const payload = await callInvestopediaFunction('connect', { username: username, password: password });
+      $('#investopedia-password').value = '';
+      applyInvestopediaPortfolio(payload);
+      showToast('Investopedia connected. Portfolio data synced.');
+    } catch (error) {
+      $('#investopedia-status').textContent = 'Not connected';
+      $('#broker-auth-message').textContent = error.message || 'Investopedia sign-in failed.';
+      showToast(error.message || 'Investopedia sign-in failed.');
+    } finally {
+      $('#investopedia-connect').disabled = false;
+      $('#investopedia-connect').textContent = 'Connect read-only';
+    }
+  }
+
+  async function disconnectInvestopedia() {
+    try { await callInvestopediaFunction('disconnect'); } catch (error) { showToast(error.message || 'Could not disconnect Investopedia.'); }
+    state.investopediaConnected = false;
+    state.investopediaPrices = Object.create(null);
+    renderInvestopediaConnection('Investopedia session disconnected.');
+    renderPortfolio();
+  }
+
+  async function signOutStocktelligence() {
+    if (state.investopediaConnected) {
+      try { await callInvestopediaFunction('disconnect'); } catch (error) { /* Local sign-out still clears this browser session. */ }
+    }
+    state.investopediaConnected = false;
+    state.investopediaPrices = Object.create(null);
+    saveSupabaseAuthSession(null);
+    renderInvestopediaConnection('Signed out.');
+  }
+
   async function refreshPortfolioPrices() {
+    if (state.investopediaConnected) return syncInvestopediaPortfolio(false);
     if (state.portfolioRefreshInFlight || !state.portfolioHoldings.length) return;
     state.portfolioRefreshInFlight = true;
     $('#portfolio-status').textContent = 'Refreshing prices…';
@@ -2101,6 +2357,14 @@
     setupSidebarResize();
     setupIntradayResizePersistence();
     renderPortfolio();
+    renderInvestopediaConnection();
+    $('#broker-sign-in').addEventListener('click', signInStocktelligence);
+    $('#broker-sign-up').addEventListener('click', signUpStocktelligence);
+    $('#broker-auth-form')?.addEventListener('submit', function (event) { event.preventDefault(); signInStocktelligence(); });
+    $('#investopedia-connect').addEventListener('click', connectInvestopedia);
+    $('#investopedia-sync').addEventListener('click', function () { syncInvestopediaPortfolio(false); });
+    $('#investopedia-disconnect').addEventListener('click', disconnectInvestopedia);
+    $('#broker-sign-out').addEventListener('click', signOutStocktelligence);
     const portfolioFileInput = $('#portfolio-file');
     $('#portfolio-choose-file').addEventListener('click', function () { portfolioFileInput.click(); });
     portfolioFileInput.addEventListener('change', function (event) {
@@ -2251,6 +2515,11 @@
         return loadMarketFluctuationLeaders(true);
       });
     }, 5 * 60 * 1000);
+    state.investopediaSyncTimer = setInterval(function () {
+      if (!document.hidden && state.investopediaConnected) runBackgroundTask('Investopedia portfolio sync', function () {
+        return syncInvestopediaPortfolio(true);
+      });
+    }, 5 * 60 * 1000);
     state.marketCatalystTimer = setInterval(function () {
       if (!document.hidden) runBackgroundTask('market news refresh', function () {
         return loadMarketCatalysts(true);
@@ -2285,6 +2554,7 @@
     runBackgroundTask('initial long-term history load', function () {
       return refreshLongTermHistory(false);
     });
+    runBackgroundTask('Investopedia connection check', initializeInvestopediaConnection);
   }
 
   document.addEventListener('DOMContentLoaded', init);
