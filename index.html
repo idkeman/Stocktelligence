@@ -643,13 +643,24 @@
               </div>
               <div id="investopedia-connect-panel" hidden>
                 <div id="investopedia-connect-fields">
-                  <div class="broker-input-grid">
-                    <label>Investopedia username or email<input id="investopedia-username" type="text" autocomplete="username" placeholder="Investopedia username"></label>
-                    <label>Investopedia password<input id="investopedia-password" type="password" autocomplete="current-password" placeholder="Investopedia password"></label>
+                  <div id="investopedia-email-step">
+                    <div class="broker-input-grid">
+                      <label>Investopedia email address<input id="investopedia-email" type="email" autocomplete="email" placeholder="Email used for Investopedia"></label>
+                    </div>
+                    <div class="broker-button-row">
+                      <button class="portfolio-file-label" id="investopedia-connect" type="button">Send verification code</button>
+                      <span class="broker-status-message">Investopedia uses passwordless email verification. Your Investopedia password is not requested.</span>
+                    </div>
                   </div>
-                  <div class="broker-button-row">
-                    <button class="portfolio-file-label" id="investopedia-connect" type="button">Connect read-only</button>
-                    <span class="broker-status-message">Your password is used only to request a session and is not stored.</span>
+                  <div id="investopedia-code-step" hidden>
+                    <div class="broker-input-grid">
+                      <label>Email verification code<input id="investopedia-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="Enter the code from your email"></label>
+                    </div>
+                    <div class="broker-button-row">
+                      <button class="portfolio-file-label" id="investopedia-verify" type="button">Verify code & connect</button>
+                      <button class="text-button" id="investopedia-resend" type="button">Send a new code</button>
+                    </div>
+                    <small class="broker-status-message" id="investopedia-code-message">Check your inbox for the five-digit code from Investopedia.</small>
                   </div>
                 </div>
                 <div id="investopedia-connected-controls" class="broker-connected-controls" hidden>
