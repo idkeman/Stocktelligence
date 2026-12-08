@@ -513,6 +513,18 @@
               <button class="portfolio-file-label" id="portfolio-choose-file" type="button">Choose portfolio file</button>
               <input id="portfolio-file" type="file" accept=".mhtml,.mht,.html,.htm,.csv,text/html,text/csv,application/x-mimearchive" aria-label="Choose portfolio file">
             </div>
+            <div class="portfolio-account-summary">
+              <div><span>ACCOUNT VALUE</span><strong id="portfolio-account-value">Not found in file</strong><small id="portfolio-account-captured">Account details are read from the uploaded file</small></div>
+              <div><span>BUYING POWER</span><strong id="portfolio-buying-power">Not found in file</strong></div>
+              <div><span>CASH</span><strong id="portfolio-cash">Not found in file</strong></div>
+              <div><span>ACCOUNT VALUE CHANGE</span><strong id="portfolio-upload-change">Upload another snapshot to compare</strong><small>Change since the previous uploaded snapshot</small></div>
+              <div><span>CHANGE SINCE PURCHASE</span><strong id="portfolio-purchase-change">Enter account value from purchase date</strong><small>Requires the account value recorded when you bought the stock</small></div>
+            </div>
+            <div class="portfolio-purchase-baseline">
+              <label for="portfolio-account-at-purchase">Account value when you bought the stock</label>
+              <input id="portfolio-account-at-purchase" type="number" min="0" step="0.01" placeholder="Enter account value at purchase" value="">
+              <small>The uploaded snapshot contains today's account value, not past account balances. Enter the historical account value to calculate this comparison accurately.</small>
+            </div>
             <div class="portfolio-summary" id="portfolio-summary">
               <div><span>INVESTED COST</span><strong id="portfolio-cost">—</strong></div>
               <div><span>CURRENT VALUE</span><strong id="portfolio-value">—</strong></div>
@@ -526,7 +538,7 @@
                 </tbody>
               </table>
             </div>
-            <p class="portfolio-footnote">Edit quantity, buy price, or purchase date/time in each row. Use “Use price at time” to look up a historical quote; older purchases use the nearest daily close. Prices may be delayed. This tracks open stock/ETF holdings only; it does not include closed trades, dividends, fees, taxes, or options.</p>
+            <p class="portfolio-footnote">Edit quantity, buy price, or purchase date/time in each row. Use “Use price at time” to look up a historical quote; older purchases use the nearest daily close. Prices may be delayed. Account value, buying power, and cash are imported when the file includes them. Change since previous upload is tracked automatically; change since purchase requires the historical account value. This tracks open stock/ETF holdings only; it does not include closed trades, dividends, fees, taxes, or options.</p>
           </article>
           <article class="panel watchlist-panel" id="watchlist-panel">
             <div class="panel-header">
