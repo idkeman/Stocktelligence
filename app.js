@@ -1926,33 +1926,73 @@
     setInterval(function () { updateMarketClock(null); renderTimingOutlook(); }, 1000);
   }
 
-  async function init() {
-    bindEvents(); startClock(); renderWatchlist(); renderTickerStrip();
-    await Promise.all([refreshQuotes(), loadSelectedInstrument(), refreshSpikePatterns(), loadMarketFluctuationLeaders(true)]);
-    await loadMarketCatalysts(false);
-    await refreshLongTermHistory(false);
-    // Poll while the page is visible; pause in background tabs to avoid wasting requests.
+  function runBackgroundTask(label, task) {
+    Promise.resolve().then(task).catch(function (error) {
+      console.warn('Stocktelligence ' + label + ' failed:', error);
+    });
+  }
+
+  function startRefreshTimers() {
+    if (state.refreshTimer) return;
+
     state.refreshTimer = setInterval(function () {
-      refreshQuotes();
+      runBackgroundTask('quote refresh', refreshQuotes);
     }, 30000);
     state.chartRefreshTimer = setInterval(function () {
-      if (!document.hidden) loadChart();
+      if (!document.hidden) runBackgroundTask('chart refresh', loadChart);
     }, 30000);
     state.spikeRefreshTimer = setInterval(function () {
-      if (!document.hidden) refreshSpikePatterns();
+      if (!document.hidden) runBackgroundTask('intraday refresh', refreshSpikePatterns);
     }, 5 * 60 * 1000);
     state.longTermRefreshTimer = setInterval(function () {
-      if (!document.hidden) refreshLongTermHistory(true);
+      if (!document.hidden) runBackgroundTask('long-term refresh', function () {
+        return refreshLongTermHistory(true);
+      });
     }, 24 * 60 * 60 * 1000);
     state.newsRefreshTimer = setInterval(function () {
-      if (!document.hidden) loadCompanyNews(true);
+      if (!document.hidden) runBackgroundTask('company news refresh', function () {
+        return loadCompanyNews(true);
+      });
     }, 5 * 60 * 1000);
     state.marketScanTimer = setInterval(function () {
-      if (!document.hidden) loadMarketFluctuationLeaders(true);
+      if (!document.hidden) runBackgroundTask('market scan refresh', function () {
+        return loadMarketFluctuationLeaders(true);
+      });
     }, 5 * 60 * 1000);
     state.marketCatalystTimer = setInterval(function () {
-      if (!document.hidden) loadMarketCatalysts(true);
+      if (!document.hidden) runBackgroundTask('market news refresh', function () {
+        return loadMarketCatalysts(true);
+      });
     }, 5 * 60 * 1000);
+  }
+
+  async function init() {
+    bindEvents();
+    startClock();
+    renderWatchlist();
+    renderTickerStrip();
+
+    // Keep recurring updates alive even if one provider or analysis request fails at startup.
+    startRefreshTimers();
+
+    const startupTasks = await Promise.allSettled([
+      refreshQuotes(),
+      loadSelectedInstrument(),
+      refreshSpikePatterns(),
+      loadMarketFluctuationLeaders(true)
+    ]);
+    startupTasks.forEach(function (result, index) {
+      if (result.status === 'rejected') {
+        console.warn('Stocktelligence startup task ' + (index + 1) + ' failed:', result.reason);
+      }
+    });
+
+    runBackgroundTask('initial market news load', function () {
+      return loadMarketCatalysts(false);
+    });
+    runBackgroundTask('initial long-term history load', function () {
+      return refreshLongTermHistory(false);
+    });
   }
 
   document.addEventListener('DOMContentLoaded', init);
