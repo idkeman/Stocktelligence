@@ -2134,7 +2134,7 @@
 
   async function verifyInvestopediaCode() {
     const code = $('#investopedia-code').value.trim();
-    if (!/^\\d{5,8}$/.test(code)) {
+    if (!/^\d{5,8}$/.test(code)) {
       $('#investopedia-code-message').textContent = 'Enter the 5–8 digit code from Investopedia.';
       return;
     }
