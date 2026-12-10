@@ -32,6 +32,7 @@
     lastUpdated: null, hoverIndex: null,
     newsCache: Object.create(null), newsPromises: Object.create(null), newsRefreshTimer: null, newsToken: 0,
     marketFluctuationLeaders: [], marketScanUniverseCount: 0, marketScanInFlight: false, marketScanUpdatedAt: 0, marketScanError: '', marketScanTimer: null,
+    lowOpportunityResults: [], lowOpportunityUpdatedAt: 0, lowOpportunityInFlight: false, lowOpportunityError: '', lowOpportunityTimer: null,
     marketCatalysts: [], marketCatalystUpdatedAt: 0, marketCatalystError: '', marketCatalystInFlight: false, marketCatalystTimer: null, marketPulseSymbols: loadMarketPulseSymbols(),
     portfolioHoldings: loadPortfolioHoldings(), portfolioImportName: '', portfolioRefreshInFlight: false, portfolioAccount: loadPortfolioAccount(), portfolioAccountAtPurchase: loadPortfolioAccountAtPurchase()
   };
@@ -806,7 +807,10 @@
     } finally {
       state.marketScanInFlight = false;
       renderFluctuationLeaders();
-      if (state.marketFluctuationLeaders.length) loadMarketCatalysts(true);
+      if (state.marketFluctuationLeaders.length) {
+        loadMarketCatalysts(true);
+        loadLowOpportunities(true);
+      }
     }
   }
 
@@ -841,6 +845,130 @@
           '<span class="fluctuation-prices">' + currency(item.low) + ' → ' + currency(item.high) + '</span>' +
           '<span class="fluctuation-spread"><strong>' + currency(item.spread) + '</strong><small>' +
           (Number.isFinite(item.spreadPercent) ? signedPercent(item.spreadPercent) : '—') + ' of open</small></span></button>';
+      }).join('') + '</div>';
+  }
+
+
+  // Finds liquid stocks trading near today's low that have repeatedly rebounded
+  // from intraday lows during the preceding four sessions.
+  async function loadLowOpportunities(force) {
+    if (state.lowOpportunityInFlight || document.hidden) return;
+    if (!force && state.lowOpportunityUpdatedAt && Date.now() - state.lowOpportunityUpdatedAt < 5 * 60 * 1000) {
+      renderLowOpportunities();
+      return;
+    }
+    if (!state.marketFluctuationLeaders.length) {
+      renderLowOpportunities();
+      return;
+    }
+    state.lowOpportunityInFlight = true;
+    state.lowOpportunityError = '';
+    renderLowOpportunities();
+    try {
+      const candidates = state.marketFluctuationLeaders.map(function (item) {
+        const range = item.high - item.low;
+        const price = Number(item.price);
+        const position = range > 0 && Number.isFinite(price) ? (price - item.low) / range : 1;
+        return Object.assign({}, item, { position: position });
+      }).filter(function (item) {
+        return Number.isFinite(item.position) && item.position >= 0 && item.position <= 0.35 &&
+          Number.isFinite(item.volume) && item.volume >= 100000;
+      }).sort(function (a, b) {
+        return a.position - b.position || b.volume - a.volume;
+      }).slice(0, 24);
+
+      const analyzed = await Promise.allSettled(candidates.map(async function (candidate) {
+        const payload = await getChart(candidate.symbol, '1mo', '5m');
+        const sessions = Object.create(null);
+        payload.bars.filter(isRegularBar).sort(function (a, b) { return a.timestamp - b.timestamp; })
+          .forEach(function (bar) {
+            const key = getEtParts(bar.timestamp).dayKey;
+            if (!sessions[key]) sessions[key] = [];
+            sessions[key].push(bar);
+          });
+        const days = Object.keys(sessions).sort();
+        if (days.length < 5) return null;
+        const recentDays = days.slice(-5);
+        const pastDays = recentDays.slice(0, 4).map(function (key) {
+          const bars = sessions[key];
+          const lowIndex = bars.reduce(function (best, bar, index) {
+            return bar.low < bars[best].low ? index : best;
+          }, 0);
+          const low = bars[lowIndex].low;
+          const laterHigh = bars.slice(lowIndex).reduce(function (max, bar) {
+            return Math.max(max, bar.high);
+          }, low);
+          const rebound = low > 0 ? (laterHigh - low) / low * 100 : 0;
+          return { rebound: rebound, qualifies: rebound >= 1.5 };
+        });
+        const todayBars = sessions[recentDays[4]];
+        const dayLow = todayBars.reduce(function (value, bar) { return Math.min(value, bar.low); }, Infinity);
+        const dayHigh = todayBars.reduce(function (value, bar) { return Math.max(value, bar.high); }, 0);
+        const latestBar = todayBars[todayBars.length - 1];
+        const livePrice = Number(candidate.price);
+        const price = Number.isFinite(livePrice) && livePrice > 0 ? livePrice : latestBar.close;
+        const dayRange = dayHigh - dayLow;
+        const lowPosition = dayRange > 0 ? (price - dayLow) / dayRange : 1;
+        const spikeDays = pastDays.filter(function (day) { return day.qualifies; }).length;
+        const averageRebound = pastDays.reduce(function (sum, day) { return sum + day.rebound; }, 0) / pastDays.length;
+        const firstClose = sessions[recentDays[0]][0].open;
+        const lastClose = latestBar.close;
+        const fiveDayChange = firstClose > 0 ? (lastClose - firstClose) / firstClose * 100 : 0;
+        if (lowPosition < -0.05 || lowPosition > 0.35 || spikeDays < 2 || fiveDayChange < -5) return null;
+        const proximityScore = Math.max(0, 1 - lowPosition / 0.35) * 50;
+        const spikeScore = spikeDays / 4 * 40;
+        const trendScore = Math.max(0, Math.min(10, 5 + fiveDayChange));
+        return {
+          symbol: candidate.symbol, name: candidate.name, price: price,
+          low: dayLow, high: dayHigh, lowPosition: lowPosition,
+          spikeDays: spikeDays, averageRebound: averageRebound,
+          fiveDayChange: fiveDayChange, score: Math.round(proximityScore + spikeScore + trendScore),
+          volume: candidate.volume
+        };
+      }));
+      state.lowOpportunityResults = analyzed.filter(function (item) {
+        return item.status === 'fulfilled' && item.value;
+      }).map(function (item) { return item.value; }).sort(function (a, b) {
+        return b.score - a.score;
+      }).slice(0, 8);
+      const failures = analyzed.filter(function (item) { return item.status === 'rejected'; }).length;
+      state.lowOpportunityError = !state.lowOpportunityResults.length && failures === candidates.length
+        ? 'Historical price requests failed. Try scanning again shortly.' : '';
+      state.lowOpportunityUpdatedAt = Date.now();
+    } catch (error) {
+      state.lowOpportunityError = error.message || 'The low-opportunity scan failed.';
+    } finally {
+      state.lowOpportunityInFlight = false;
+      renderLowOpportunities();
+    }
+  }
+
+  function renderLowOpportunities() {
+    const root = $('#low-opportunity-results');
+    const status = $('#low-opportunity-status');
+    if (!root) return;
+    if (status) {
+      status.textContent = state.lowOpportunityInFlight ? 'Analyzing 5-day patterns…' :
+        state.lowOpportunityUpdatedAt ? 'Updated ' + formatNewsAge(state.lowOpportunityUpdatedAt) :
+        'Awaiting market scan';
+    }
+    if (!state.lowOpportunityResults.length) {
+      root.innerHTML = '<div class="empty-inline">' +
+        (state.lowOpportunityError ? escapeHtml(state.lowOpportunityError) :
+          state.lowOpportunityInFlight ? 'Checking stocks near their daily lows against their previous four sessions…' :
+          'No stocks currently meet the low-price and historical-rebound filters. This is normal; the scanner does not force picks.') +
+        '</div>';
+      return;
+    }
+    root.innerHTML = '<div class="low-opportunity-table"><div class="low-opportunity-row low-opportunity-header"><span>STOCK / SCORE</span><span>PRICE VS DAY LOW</span><span>5-DAY REBOUND HISTORY</span></div>' +
+      state.lowOpportunityResults.map(function (item, index) {
+        return '<button class="low-opportunity-row" data-select-symbol="' + escapeHtml(item.symbol) + '" type="button">' +
+          '<span class="low-opportunity-company"><b>' + (index + 1) + '</b><span><strong>' + escapeHtml(item.name) +
+          '</strong><small>' + escapeHtml(item.symbol) + ' · score ' + item.score + '/100</small></span></span>' +
+          '<span class="low-opportunity-price"><strong>' + currency(item.price) + '</strong><small>' +
+          (item.lowPosition * 100).toFixed(0) + '% of today\'s range above low · low ' + currency(item.low) + '</small></span>' +
+          '<span class="low-opportunity-history"><strong>' + item.spikeDays + ' of 4 days</strong><small>Avg. low-to-later-high rebound ' +
+          signedPercent(item.averageRebound) + ' · 5-day change ' + signedPercent(item.fiveDayChange) + '</small></span></button>';
       }).join('') + '</div>';
   }
 
@@ -2161,6 +2289,7 @@
     });
     $('#company-news-refresh').addEventListener('click', function () { loadCompanyNews(true); });
     $('#fluctuation-refresh').addEventListener('click', function () { loadMarketFluctuationLeaders(true); });
+    $('#low-opportunity-refresh').addEventListener('click', function () { loadLowOpportunities(true); });
     $('#market-news-refresh').addEventListener('click', function () { loadMarketCatalysts(true); });
     $('#ticker-pulse-add').addEventListener('click', function () { const input = $('#ticker-pulse-input'); addTickerPulseSymbol(input.value); input.value = ''; });
     $('#ticker-pulse-input').addEventListener('keydown', function (event) { if (event.key === 'Enter') { event.preventDefault(); $('#ticker-pulse-add').click(); } });
@@ -2212,6 +2341,7 @@
         refreshLongTermHistory(false);
         loadCompanyNews(false);
         loadMarketFluctuationLeaders(false);
+        loadLowOpportunities(false);
         refreshPortfolioPrices();
       }
     });
@@ -2254,6 +2384,11 @@
     state.marketScanTimer = setInterval(function () {
       if (!document.hidden) runBackgroundTask('market scan refresh', function () {
         return loadMarketFluctuationLeaders(true);
+      });
+    }, 5 * 60 * 1000);
+    state.lowOpportunityTimer = setInterval(function () {
+      if (!document.hidden) runBackgroundTask('daily low opportunity scan', function () {
+        return loadLowOpportunities(true);
       });
     }, 5 * 60 * 1000);
     state.marketCatalystTimer = setInterval(function () {
