@@ -3331,3 +3331,21 @@ button.fluctuation-row:hover
 .portfolio-page-heading{padding-top:28px}
 body[data-active-view="portfolio"] .page-heading,body[data-active-view="portfolio"] .ticker-strip,body[data-active-view="portfolio"] .dashboard-grid{display:none}
 body[data-active-view="portfolio"] .portfolio-page{display:block}
+
+
+/* Daily low + historical rebound opportunity scanner */
+.low-opportunity-panel{grid-column:1/-1;min-width:0}
+.low-opportunity-table{display:flex;flex-direction:column}
+.low-opportunity-row{display:grid;grid-template-columns:minmax(160px,1.1fr) minmax(180px,1fr) minmax(210px,1.2fr);gap:12px;align-items:center;width:100%;padding:12px 10px;border:0;border-bottom:1px solid #263442;background:transparent;color:inherit;text-align:left}
+button.low-opportunity-row{cursor:pointer}
+button.low-opportunity-row:hover{background:rgba(100,140,180,.09)}
+.low-opportunity-header{padding-top:7px;padding-bottom:7px;color:var(--muted);font-size:8px;font-weight:800;letter-spacing:.07em}
+.low-opportunity-company{display:flex;align-items:center;gap:10px;min-width:0}
+.low-opportunity-company>b{display:grid;place-items:center;width:24px;height:24px;flex:0 0 24px;border-radius:6px;background:#1c2b39;color:#9eb0c1;font-size:9px}
+.low-opportunity-company>span,.low-opportunity-price,.low-opportunity-history{display:flex;flex-direction:column;gap:4px;min-width:0}
+.low-opportunity-company strong,.low-opportunity-price strong,.low-opportunity-history strong{font-size:11px;color:#dce7f1}
+.low-opportunity-company small,.low-opportunity-price small,.low-opportunity-history small{font-size:8px;line-height:1.45;color:var(--muted)}
+.low-opportunity-price strong{color:#73ddb5}
+.low-opportunity-history strong{color:#e9c17b}
+.low-opportunity-footnote{margin:12px 0 0;padding-top:10px;border-top:1px solid #263442;color:#718397;font-size:8px;line-height:1.55}
+@media(max-width:660px){.low-opportunity-row{grid-template-columns:1fr;gap:7px;padding:11px 6px}.low-opportunity-header{display:none}}
