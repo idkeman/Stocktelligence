@@ -135,7 +135,7 @@
   // A textarea cannot contain a drag handle, so give the prompt its own movable wrapper.
   const promptWidget=document.createElement("div");promptWidget.className="stai-prompt-widget";
   promptField.parentNode.insertBefore(promptWidget,promptField);promptWidget.appendChild(promptField);
-  const movableSections=[...panel.children].filter(el=>el.tagName!=="ASIDE"&&!el.classList.contains("stai-head"));
+  const movableSections=[...panel.children];
   function saveLayout(){try{localStorage.setItem(LAYOUT_KEY,JSON.stringify(savedLayout));}catch(_){}}
   function setupMovable(el,index){
     const key=el.classList[0]||("section-"+index),saved=savedLayout[key]||{};
