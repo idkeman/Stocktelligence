@@ -39,6 +39,8 @@
       #stai-panel .stai-actions{gap:4px} #stai-panel .stai-actions .stai-btn{padding:5px 3px;font-size:9px}
       #stai-panel{overflow:auto}
       #stai-panel .stai-movable{position:relative;flex:0 0 auto;min-width:90px;min-height:28px;resize:both;overflow:auto;scrollbar-width:thin}
+      #stai-panel .stai-prompt-widget{margin:3px 94px 8px 11px;min-width:120px;min-height:70px;width:calc(100% - 105px)}
+      #stai-panel .stai-prompt-widget .stai-prompt{display:block;width:100%;margin:0;min-height:58px}
       #stai-panel .stai-move-grip{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:flex-end;height:16px;margin:-2px 0 2px;color:#8da7b2;font:700 9px system-ui;cursor:move;touch-action:none;user-select:none}
       #stai-panel .stai-move-grip::after{content:"⠿ MOVE / RESIZE";padding:1px 5px;border:1px solid #38525d;border-radius:4px;background:#172832}
       #stai-panel .stai-file-input{display:block;position:static;width:100%;height:30px;max-width:100%;opacity:1;pointer-events:auto;appearance:auto;color:#c8d8de;font:10px system-ui}
@@ -130,6 +132,9 @@
   // Every section has its own drag handle and native resize corner. Save layout locally.
   const LAYOUT_KEY="stai-panel-layout-v1";
   let savedLayout={};try{savedLayout=JSON.parse(localStorage.getItem(LAYOUT_KEY)||"{}")||{};}catch(_){}
+  // A textarea cannot contain a drag handle, so give the prompt its own movable wrapper.
+  const promptWidget=document.createElement("div");promptWidget.className="stai-prompt-widget";
+  promptField.parentNode.insertBefore(promptWidget,promptField);promptWidget.appendChild(promptField);
   const movableSections=[...panel.children].filter(el=>el.tagName!=="ASIDE"&&!el.classList.contains("stai-head"));
   function saveLayout(){try{localStorage.setItem(LAYOUT_KEY,JSON.stringify(savedLayout));}catch(_){}}
   function setupMovable(el,index){
