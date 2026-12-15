@@ -691,7 +691,8 @@
     <section class="screen-ai-panel" id="screen-ai-panel" aria-label="Screen AI assistant" aria-hidden="true">
       <header class="screen-ai-header"><div class="screen-ai-title-wrap"><span class="screen-ai-mark">✳</span><div><strong>Screen AI</strong><small>Live visual assistant · Stocktelligence</small></div></div><button class="screen-ai-close" id="screen-ai-close" type="button" aria-label="Close Screen AI">×</button></header>
       <div class="screen-ai-actions"><button class="screen-ai-primary" id="screen-ai-start" type="button">Share screen</button><button class="screen-ai-secondary" id="screen-ai-stop" type="button" disabled>Stop</button></div>
-      <div class="screen-ai-status" id="screen-ai-status" role="status" aria-live="polite">Not sharing. Your screen is only captured after you choose to share.</div>
+      <div class="screen-ai-status" id="screen-ai-status" role="status" aria-live="polite">Not sharing. Choose Window in the browser picker to let Screen AI follow tab changes in that window. Choose a tab to keep sharing only that tab.</div>
+      <div class="screen-ai-foot screen-ai-source-help">For tab-following: select <strong>Window</strong> (your browser window), not an individual Chrome tab. Switching tabs inside that window will then appear in the shared view. A tab-only share stays locked to the selected tab.</div>
       <label class="screen-ai-auto"><input id="screen-ai-auto" type="checkbox" checked> Analyze automatically every 5 seconds</label>
       <label class="screen-ai-prompt-label" for="screen-ai-prompt">What should I look for?</label>
       <textarea class="screen-ai-prompt" id="screen-ai-prompt">Analyze what is visible on my screen. Explain the important details and help me with the task I'm working on.</textarea>
@@ -753,7 +754,10 @@
       start.addEventListener("click",async()=>{
         if(!navigator.mediaDevices?.getDisplayMedia){setStatus("Screen sharing is not supported in this browser. Use the HTTPS GitHub Pages site in a supported desktop browser.","error");return;}
         try{
-          stream=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:5,max:10}},audio:false});video.srcObject=stream;await video.play();
+          stream=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:5,max:10},displaySurface:"window"},audio:false,surfaceSwitching:"include",preferCurrentTab:false});video.srcObject=stream;await video.play();
+          const captureSurface=stream.getVideoTracks()[0]?.getSettings?.().displaySurface;
+          if(captureSurface==="browser")setStatus("Sharing a single browser tab. To follow tab changes, stop and share the browser Window instead.","live");
+          else if(captureSurface==="window")setStatus("Sharing the browser window. Switch tabs in that window and Screen AI will follow the visible content.","live");
           start.disabled=true;stop.disabled=false;analyzeButton.disabled=false;setStatus("Sharing is active. Analyze now or wait for automatic analysis.","live");
           stream.getVideoTracks()[0].addEventListener("ended",stopSharing,{once:true});
           if(auto.checked)interval=setInterval(analyzeScreen,5000);analyzeScreen();
