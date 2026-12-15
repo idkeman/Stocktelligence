@@ -6,7 +6,7 @@
   let stream=null, video=null, busy=false, timer=null, pipWindow=null;
   const host=document.createElement("div");
   host.id="stocktelligence-screen-ai";
-  host.innerHTML = \`
+  host.innerHTML = `
     <style>
       #stai-launcher{position:fixed;right:22px;bottom:22px;z-index:2147483000;border:1px solid #318b7b;border-radius:999px;padding:12px 17px;background:#147a6b;color:#fff;font:700 13px system-ui;box-shadow:0 8px 28px #0005;cursor:pointer}
       #stai-panel{position:fixed;right:22px;bottom:76px;z-index:2147483000;width:360px;height:490px;max-width:calc(100vw - 24px);max-height:calc(100vh - 100px);display:none;flex-direction:column;overflow:hidden;border:1px solid #31505b;border-radius:15px;background:#101923;color:#eaf2f5;box-shadow:0 18px 55px #0009;font:12px/1.45 system-ui}
@@ -27,13 +27,13 @@
     <button id="stai-launcher" type="button">✳ Screen AI</button>
     <section id="stai-panel" aria-label="Screen AI floating assistant">
       <div class="stai-head"><div><strong>Screen AI</strong><small>Browser-native floating assistant</small></div><button class="stai-close" type="button" aria-label="Close">×</button></div>
-      <div class="stai-actions"><button class="stai-btn stai-primary stai-share" type="button">Start screen share</button><button class="stai-btn stai-analyze" type="button">Analyze now</button></div>
+      <div class="stai-actions"><button class="stai-btn stai-primary stai-share" type="button">Start screen share</button><button class="stai-btn stai-analyze" type="button">Analyze now</button><button class="stai-btn stai-popout" type="button">Pop out</button></div>
       <div class="stai-status" role="status">Open the floating window, then start sharing your screen.</div>
       <textarea class="stai-prompt" aria-label="AI prompt">Look at my shared screen. Describe what is happening and help me with the task I am working on. Be specific and use the visible content.</textarea>
       <label class="stai-auto"><input class="stai-auto-check" type="checkbox"> Analyze automatically every 5 seconds</label>
       <div class="stai-answer" aria-live="polite">Your screen analysis will appear here.</div>
       <div class="stai-foot">Screen capture starts only after you approve Chrome's sharing prompt. Stop sharing at any time with Chrome's sharing controls.</div>
-    </section>\`;
+    </section>`;
   document.body.appendChild(host);
   const $=s=>host.querySelector(s), panel=$("#stai-panel"), status=()=>panel.querySelector(".stai-status"), answer=()=>panel.querySelector(".stai-answer");
   const shareButton=panel.querySelector(".stai-share"), analyzeButton=panel.querySelector(".stai-analyze"), autoCheck=panel.querySelector(".stai-auto-check");
@@ -90,10 +90,10 @@
     }catch(error){setStatus("Could not open floating window: "+(error.message||error));panel.classList.add("stai-open");}
   }
   $("#stai-launcher").addEventListener("click",()=>{
-    if(panel.parentElement===host&&!panel.classList.contains("stai-open")){panel.classList.add("stai-open");openFloatingWindow();}
-    else if(pipWindow&&!pipWindow.closed)pipWindow.focus();
+    if(pipWindow&&!pipWindow.closed)pipWindow.focus();
     else panel.classList.toggle("stai-open");
   });
+  panel.querySelector(".stai-popout").addEventListener("click",openFloatingWindow);
   panel.querySelector(".stai-close").addEventListener("click",()=>{if(pipWindow&&!pipWindow.closed)pipWindow.close();panel.classList.remove("stai-open");});
   shareButton.addEventListener("click",startCapture);analyzeButton.addEventListener("click",analyze);
   autoCheck.addEventListener("change",()=>{stopAuto();if(autoCheck.checked){if(!stream){autoCheck.checked=false;setStatus("Start screen sharing before enabling automatic analysis.");return;}analyze();timer=setInterval(analyze,5000);setStatus("Automatic analysis is on · every 5 seconds.");}else setStatus("Automatic analysis is off.");});
