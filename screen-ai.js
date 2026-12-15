@@ -64,8 +64,8 @@
       setStatus("Capturing a frame and asking the AI…");
       const nextProvider=localStorage.getItem("stai-next-provider")||"groq";
       const provider=nextProvider;
-      localStorage.setItem("stai-next-provider",provider==="groq"?"gemini":"groq");
-      setStatus("Sending this request to "+(provider==="groq"?"Groq":"Gemini")+"…");
+      localStorage.setItem("stai-next-provider",provider==="groq"?"openrouter":"groq");
+      setStatus("Sending this request to "+(provider==="groq"?"Groq":"OpenRouter")+"…");
       const response=await fetch(ENDPOINT,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({provider,image:captureFrame(),prompt:panel.querySelector(".stai-prompt").value.trim()||"Describe what is visible on my screen."})});
       if(!response.ok){let detail="AI request failed ("+response.status+").";try{const d=await response.json();detail=d.error||detail;if(d.details)detail+="\n"+d.details;}catch(_){}throw new Error(detail);}
       if((response.headers.get("content-type")||"").includes("application/json")){
@@ -75,7 +75,7 @@
         while(true){const part=await reader.read();if(part.done)break;buffer+=decoder.decode(part.value,{stream:true});const lines=buffer.split("\n");buffer=lines.pop()||"";for(const line of lines){const t=line.trim();if(!t.startsWith("data:"))continue;const payload=t.slice(5).trim();if(!payload||payload==="[DONE]")continue;try{const e=JSON.parse(payload),piece=e.choices?.[0]?.delta?.content,full=e.choices?.[0]?.message?.content;if(typeof piece==="string")output+=piece;if(typeof full==="string")output+=full;}catch(_){}}}
         answer().textContent=output||"The AI returned an empty response.";
       }
-      setStatus("Analysis complete · "+(provider==="groq"?"Groq":"Gemini")+". Next request: "+(provider==="groq"?"Gemini":"Groq")+".");
+      setStatus("Analysis complete · "+(provider==="groq"?"Groq":"OpenRouter")+". Next request: "+(provider==="groq"?"OpenRouter":"Groq")+".");
     }catch(error){answer().textContent="Screen AI error: "+(error.message||String(error));setStatus("Analysis failed. Check screen sharing and the AI backend.");}
     finally{busy=false;analyzeButton.disabled=false;}
   }
