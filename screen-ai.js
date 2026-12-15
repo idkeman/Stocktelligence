@@ -22,14 +22,21 @@
       #stai-panel .stai-answer{flex:1;min-height:70px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;margin:0 11px 10px;padding:10px;border:1px solid #293f49;border-radius:8px;background:#0b131a;color:#dce9ed;font-size:11px}
       #stai-panel .stai-foot{padding:0 12px 10px;color:#7f98a3;font-size:9px}
       #stai-panel .stai-auto{display:flex;gap:7px;align-items:center;padding:0 12px 8px;color:#a9bbc3;font-size:10px}
+      #stai-panel .stai-shortcuts{position:absolute;right:8px;top:58px;bottom:9px;width:82px;padding:9px 7px;border:1px solid #2b424d;border-radius:8px;background:#14232c;z-index:2;overflow:auto}
+      #stai-panel .stai-shortcuts strong{display:block;color:#a9bbc3;font-size:9px;letter-spacing:.08em;margin-bottom:7px}
+      #stai-panel .stai-shortcut{display:flex;align-items:center;gap:5px;margin:7px 0;color:#c5d4da;font-size:9px;line-height:1.2}
+      #stai-panel .stai-shortcut kbd{display:inline-flex;align-items:center;justify-content:center;min-width:19px;height:19px;border:1px solid #58717b;border-radius:4px;background:#203640;color:#fff;font:700 10px system-ui}
+      #stai-panel .stai-actions,#stai-panel .stai-status,#stai-panel .stai-prompt,#stai-panel .stai-auto,#stai-panel .stai-answer,#stai-panel .stai-foot,#stai-panel .stai-accept-wrap{margin-right:94px}
+      #stai-panel .stai-actions{gap:4px} #stai-panel .stai-actions .stai-btn{padding:5px 3px;font-size:9px}
       @media(max-width:500px){#stai-panel{right:8px;bottom:70px;width:calc(100vw - 16px)}#stai-launcher{right:12px;bottom:12px}}
     </style>
     <button id="stai-launcher" type="button">✳ Screen AI</button>
     <section id="stai-panel" aria-label="Screen AI floating assistant">
       <div class="stai-head"><div><strong>Screen AI</strong><small>Browser-native floating assistant</small></div><button class="stai-close" type="button" aria-label="Close">×</button></div>
+      <aside class="stai-shortcuts" aria-label="Keyboard shortcuts"><strong>KEYBINDS</strong><div class="stai-shortcut"><kbd>O</kbd> Open / hide</div><div class="stai-shortcut"><kbd>S</kbd> Share</div><div class="stai-shortcut"><kbd>A</kbd> Analyze</div><div class="stai-shortcut"><kbd>P</kbd> Pop out</div><div class="stai-shortcut"><kbd>L</kbd> License</div><div class="stai-shortcut"><kbd>X</kbd> Close</div></aside>
       <div class="stai-actions"><button class="stai-btn stai-primary stai-share" type="button">Start screen share</button><button class="stai-btn stai-analyze" type="button">Analyze now</button><button class="stai-btn stai-popout" type="button">Pop out</button></div>
       <div class="stai-status" role="status">Open the floating window, then start sharing your screen.</div>
-      <div style="padding:0 11px 8px"><button class="stai-btn stai-accept" type="button" style="width:100%;border-color:#8a7541;background:#352d1b;color:#f4d98a">Accept Llama License</button><div class="stai-accept-status" role="status" style="padding:5px 2px 0;color:#a9bbc3;font-size:10px">One-time Cloudflare model agreement. Click only if you accept the terms.</div></div>
+      <div class="stai-accept-wrap" style="padding:0 11px 8px"><button class="stai-btn stai-accept" type="button" style="width:100%;border-color:#8a7541;background:#352d1b;color:#f4d98a">Accept Llama License</button><div class="stai-accept-status" role="status" style="padding:5px 2px 0;color:#a9bbc3;font-size:10px">One-time Cloudflare model agreement. Click only if you accept the terms.</div></div>
       <textarea class="stai-prompt" aria-label="AI prompt">Look at my shared screen. Describe what is happening and help me with the task I am working on. Be specific and use the visible content.</textarea>
       <label class="stai-auto"><input class="stai-auto-check" type="checkbox"> Analyze automatically every 5 seconds</label>
       <div class="stai-answer" aria-live="polite">Your screen analysis will appear here.</div>
@@ -62,26 +69,64 @@
   }
   async function analyze(){
     if(busy)return;busy=true;analyzeButton.disabled=true;
+    const order=["groq","openrouter","cloudflare"];
+    const names={groq:"Groq",openrouter:"OpenRouter",cloudflare:"Cloudflare"};
     try{
-      setStatus("Capturing a frame and asking the AI…");
-      const nextProvider=localStorage.getItem("stai-next-provider")||"groq";
-      const provider=nextProvider;
-      const order=["groq","openrouter","cloudflare"];
-      localStorage.setItem("stai-next-provider",order[(order.indexOf(provider)+1)%order.length]);
-      const providerName=provider==="groq"?"Groq":provider==="openrouter"?"OpenRouter":"Cloudflare";
-      const nextName=provider==="groq"?"OpenRouter":provider==="openrouter"?"Cloudflare":"Groq";
-      setStatus("Sending this request to "+providerName+"…");
-      const response=await fetch(ENDPOINT,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({provider,image:captureFrame(),prompt:panel.querySelector(".stai-prompt").value.trim()||"Describe what is visible on my screen."})});
-      if(!response.ok){let detail="AI request failed ("+response.status+").";try{const d=await response.json();detail=d.error||detail;if(d.details)detail+="\n"+d.details;}catch(_){}throw new Error(detail);}
-      if((response.headers.get("content-type")||"").includes("application/json")){
-        const d=await response.json();answer().textContent=d.text||d.answer||d.error||JSON.stringify(d);
-      }else{
-        const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="",output="";
-        while(true){const part=await reader.read();if(part.done)break;buffer+=decoder.decode(part.value,{stream:true});const lines=buffer.split("\n");buffer=lines.pop()||"";for(const line of lines){const t=line.trim();if(!t.startsWith("data:"))continue;const payload=t.slice(5).trim();if(!payload||payload==="[DONE]")continue;try{const e=JSON.parse(payload),piece=e.choices?.[0]?.delta?.content,full=e.choices?.[0]?.message?.content;if(typeof piece==="string")output+=piece;if(typeof full==="string")output+=full;}catch(_){}}}
-        answer().textContent=output||"The AI returned an empty response.";
+      setStatus("Capturing a frame for the AI providers…");
+      const image=captureFrame();
+      const prompt=panel.querySelector(".stai-prompt").value.trim()||"Describe what is visible on my screen.";
+      const saved=localStorage.getItem("stai-next-provider")||"groq";
+      const first=Math.max(0,order.indexOf(saved));
+      const failures=[];
+      for(let attempt=0;attempt<order.length;attempt++){
+        const provider=order[(first+attempt)%order.length];
+        setStatus("Trying "+names[provider]+(attempt?" after the previous provider rejected the request…":"…"));
+        try{
+          const response=await fetch(ENDPOINT,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({provider,image,prompt})});
+          if(!response.ok){
+            let detail="HTTP "+response.status;
+            try{const d=await response.json();detail=d.error||detail;if(d.details)detail+=" · "+d.details;}catch(_){}
+            throw new Error(detail);
+          }
+          let output="";
+          if((response.headers.get("content-type")||"").includes("application/json")){
+            const d=await response.json();
+            if(d.error)throw new Error(d.error+(d.details?" · "+d.details:""));
+            output=d.text||d.answer||"";
+            if(!output)throw new Error("Provider returned an empty response.");
+          }else{
+            const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="",streamError="";
+            while(true){
+              const part=await reader.read();if(part.done)break;
+              buffer+=decoder.decode(part.value,{stream:true});
+              const lines=buffer.split("\n");buffer=lines.pop()||"";
+              for(const line of lines){
+                const t=line.trim();if(!t.startsWith("data:"))continue;
+                const payload=t.slice(5).trim();if(!payload||payload==="[DONE]")continue;
+                try{
+                  const e=JSON.parse(payload);
+                  if(e.error)streamError=typeof e.error==="string"?e.error:JSON.stringify(e.error);
+                  const piece=e.choices?.[0]?.delta?.content,full=e.choices?.[0]?.message?.content;
+                  if(typeof piece==="string")output+=piece;
+                  if(typeof full==="string")output+=full;
+                }catch(_){}
+              }
+            }
+            if(streamError)throw new Error(streamError);
+            if(!output.trim())throw new Error("Provider returned an empty response.");
+          }
+          answer().textContent=output;
+          localStorage.setItem("stai-next-provider",order[(order.indexOf(provider)+1)%order.length]);
+          const next=names[order[(order.indexOf(provider)+1)%order.length]];
+          setStatus("Analysis complete · "+names[provider]+". Next request starts with "+next+".");
+          return;
+        }catch(error){
+          failures.push(names[provider]+": "+(error.message||String(error)));
+          if(attempt<order.length-1)setStatus(names[provider]+" rejected the request. Automatically trying "+names[order[(first+attempt+1)%order.length]]+"…");
+        }
       }
-      setStatus("Analysis complete · "+providerName+". Next request: "+nextName+".");
-    }catch(error){answer().textContent="Screen AI error: "+(error.message||String(error));setStatus("Analysis failed. Check screen sharing and the AI backend.");}
+      throw new Error("All AI providers rejected or failed. "+failures.join(" | "));
+    }catch(error){answer().textContent="Screen AI error: "+(error.message||String(error));setStatus("All available providers failed, or screen capture could not start.");}
     finally{busy=false;analyzeButton.disabled=false;}
   }
   async function openFloatingWindow(){
@@ -94,10 +139,23 @@
       const style=document.createElement("style");
       style.textContent="#stai-panel{position:relative!important;inset:auto!important;display:flex!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;border:0!important;border-radius:0!important;box-shadow:none!important}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101923}#stai-panel .stai-head{position:sticky;top:0}";
       pipWindow.document.head.appendChild(style);pipWindow.document.body.appendChild(panel);
+      pipWindow.addEventListener("keydown",handleShortcut);
       pipWindow.addEventListener("pagehide",()=>{pipWindow=null;if(host.isConnected)host.appendChild(panel);panel.classList.remove("stai-open");},{once:true});
       setStatus("Floating AI is open. Switch to other Chrome tabs now.");
     }catch(error){setStatus("Could not open floating window: "+(error.message||error));panel.classList.add("stai-open");}
   }
+  function handleShortcut(event){
+    if(event.ctrlKey||event.metaKey||event.altKey||event.repeat)return;
+    const target=event.target;
+    if(target&&(target.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)))return;
+    const key=event.key.toLowerCase();
+    const isOpen=panel.classList.contains("stai-open")||(pipWindow&&!pipWindow.closed);
+    if(key==="o"){event.preventDefault();if(pipWindow&&!pipWindow.closed)pipWindow.focus();else panel.classList.toggle("stai-open");return;}
+    if(!isOpen)return;
+    const actions={s:()=>shareButton.click(),a:()=>analyzeButton.click(),p:()=>panel.querySelector(".stai-popout").click(),l:()=>acceptButton.click(),x:()=>panel.querySelector(".stai-close").click()};
+    if(actions[key]){event.preventDefault();actions[key]();}
+  }
+  document.addEventListener("keydown",handleShortcut);
   $("#stai-launcher").addEventListener("click",()=>{
     if(pipWindow&&!pipWindow.closed)pipWindow.focus();
     else panel.classList.toggle("stai-open");
