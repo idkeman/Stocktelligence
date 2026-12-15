@@ -153,3 +153,13 @@ browser/device and is not synchronized across devices.
 ## Portfolio profit tracker
 
 Upload an Investopedia `.mhtml`, `.mht`, `.html`, or `.htm` portfolio snapshot, or a CSV containing ticker/symbol, quantity/shares, and purchase price/average cost columns. The dashboard calculates each holding's invested cost, current value, unrealized profit/loss, and overall return using the latest available quote. Imported positions are saved in the browser's localStorage and included in the regular quote refresh while the page is visible. This is an unrealized holdings snapshot: it does not calculate closed trades, dividends, commissions, taxes, or options, and quote freshness depends on Yahoo Finance and the public CORS relay.
+
+
+## Browser-native Screen AI
+
+- Screen AI runs directly from the Stocktelligence website; it does not require a browser extension or desktop download.
+- The floating assistant uses Chrome's Document Picture-in-Picture API, so it can remain visible while you switch tabs. The Stocktelligence tab that opened it must remain open.
+- Start screen sharing from the panel before clicking **Pop out**. Choose the entire screen or the Chrome window if you want the assistant to see the tabs you navigate between. Chrome always asks you to approve screen sharing.
+- Click **Analyze now** to send a still frame to the Supabase Edge Function, which calls Groq using the project's `GROQ_API_KEY`. Automatic analysis is optional and off by default.
+- Screen frames are sent only when an analysis is requested (or on the optional five-second auto-analysis interval). Stop sharing using the panel or Chrome's sharing controls.
+- Free AI usage depends on the limits and availability of the Groq account/key configured in Supabase. The website itself does not provide unlimited free inference.
