@@ -80,6 +80,8 @@
     try{
       if(pipWindow&&!pipWindow.closed){pipWindow.focus();return;}
       pipWindow=await window.documentPictureInPicture.requestWindow({width:380,height:510});
+      const baseStyle=host.querySelector("style").cloneNode(true);
+      pipWindow.document.head.appendChild(baseStyle);
       const style=document.createElement("style");
       style.textContent="#stai-panel{position:relative!important;inset:auto!important;display:flex!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;border:0!important;border-radius:0!important;box-shadow:none!important}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101923}#stai-panel .stai-head{position:sticky;top:0}";
       pipWindow.document.head.appendChild(style);pipWindow.document.body.appendChild(panel);
