@@ -25,7 +25,7 @@
       #stai-panel .stai-files-help{display:block;color:#8fa6b0;font-size:9px;margin-bottom:7px}
       #stai-panel .stai-file-controls{display:flex;gap:6px;align-items:center}
       #stai-panel .stai-file-pick{display:inline-flex;align-items:center;min-height:28px;padding:5px 8px;border:1px solid #42616d;border-radius:6px;background:#1c303a;color:#e7f1f4;font-size:9px;font-weight:700;cursor:pointer}
-      #stai-panel .stai-file-pick input{display:none}
+      #stai-panel .stai-file-input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
       #stai-panel .stai-file-clear{border:0;background:transparent;color:#9eb2bc;font-size:9px}
       #stai-panel .stai-file-list{max-height:62px;overflow:auto;margin-top:5px;color:#b9cbd2;font-size:9px;white-space:pre-wrap;overflow-wrap:anywhere}
       #stai-panel .stai-file-status{color:#91b9ae;font-size:9px;margin-top:4px}
@@ -50,7 +50,7 @@
       <section class="stai-files" aria-label="Files for AI analysis">
         <div class="stai-files-title"><span>ATTACH FILES FOR ANALYSIS</span><span class="stai-file-count">0 files</span></div>
         <small class="stai-files-help">Add PDFs, Word documents, spreadsheets, CSV, text, Markdown, or JSON. The AI reads their contents with your question.</small>
-        <div class="stai-file-controls"><label class="stai-file-pick">＋ Choose files<input class="stai-file-input" type="file" multiple accept=".pdf,.docx,.xlsx,.xls,.csv,.txt,.md,.json,.xml,.html,.log"></label><button class="stai-file-clear" type="button">Clear files</button></div>
+        <div class="stai-file-controls"><button class="stai-file-pick stai-file-choose" type="button">＋ Choose files</button><input class="stai-file-input" type="file" multiple accept=".pdf,.docx,.xlsx,.xls,.csv,.txt,.md,.json,.xml,.html,.log"><button class="stai-file-clear" type="button">Clear files</button></div>
         <div class="stai-file-list">No files attached.</div><div class="stai-file-status" role="status">Files are parsed in your browser before being sent for analysis.</div>
       </section>
       <label class="stai-auto"><input class="stai-auto-check" type="checkbox"> Analyze automatically every 5 seconds</label>
@@ -99,6 +99,7 @@
     fileCount.textContent=attachedDocuments.length+" file"+(attachedDocuments.length===1?"":"s");
     fileList.textContent=attachedDocuments.length?attachedDocuments.map(x=>"• "+x.name+" ("+x.text.length.toLocaleString()+" characters)").join("\n"):"No files attached.";
   }
+  panel.querySelector(".stai-file-choose").addEventListener("click",()=>{if(!fileInput.disabled)fileInput.click();});
   fileInput.addEventListener("change",async()=>{
     const incoming=[...fileInput.files];fileInput.value="";
     if(!incoming.length)return;
