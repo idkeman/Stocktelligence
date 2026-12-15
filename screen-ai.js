@@ -20,13 +20,22 @@
       #stai-panel .stai-status{min-height:27px;padding:4px 12px;color:#9eb2bc;font-size:10px}
       #stai-panel .stai-prompt{margin:3px 11px 8px;min-height:58px;max-height:95px;resize:vertical;padding:9px;border:1px solid #314954;border-radius:7px;background:#0b131a;color:#eaf2f5;font:11px/1.45 system-ui}
       #stai-panel .stai-answer{flex:1;min-height:70px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;margin:0 11px 10px;padding:10px;border:1px solid #293f49;border-radius:8px;background:#0b131a;color:#dce9ed;font-size:11px}
+      #stai-panel .stai-files{margin:0 11px 8px;padding:8px;border:1px solid #314954;border-radius:7px;background:#101e27}
+      #stai-panel .stai-files-title{display:flex;justify-content:space-between;margin-bottom:6px;color:#dce9ed;font-size:10px;font-weight:700}
+      #stai-panel .stai-files-help{display:block;color:#8fa6b0;font-size:9px;margin-bottom:7px}
+      #stai-panel .stai-file-controls{display:flex;gap:6px;align-items:center}
+      #stai-panel .stai-file-pick{display:inline-flex;align-items:center;min-height:28px;padding:5px 8px;border:1px solid #42616d;border-radius:6px;background:#1c303a;color:#e7f1f4;font-size:9px;font-weight:700;cursor:pointer}
+      #stai-panel .stai-file-pick input{display:none}
+      #stai-panel .stai-file-clear{border:0;background:transparent;color:#9eb2bc;font-size:9px}
+      #stai-panel .stai-file-list{max-height:62px;overflow:auto;margin-top:5px;color:#b9cbd2;font-size:9px;white-space:pre-wrap;overflow-wrap:anywhere}
+      #stai-panel .stai-file-status{color:#91b9ae;font-size:9px;margin-top:4px}
       #stai-panel .stai-foot{padding:0 12px 10px;color:#7f98a3;font-size:9px}
       #stai-panel .stai-auto{display:flex;gap:7px;align-items:center;padding:0 12px 8px;color:#a9bbc3;font-size:10px}
       #stai-panel .stai-shortcuts{position:absolute;right:8px;top:58px;bottom:9px;width:82px;padding:9px 7px;border:1px solid #2b424d;border-radius:8px;background:#14232c;z-index:2;overflow:auto}
       #stai-panel .stai-shortcuts strong{display:block;color:#a9bbc3;font-size:9px;letter-spacing:.08em;margin-bottom:7px}
       #stai-panel .stai-shortcut{display:flex;align-items:center;gap:5px;margin:7px 0;color:#c5d4da;font-size:9px;line-height:1.2}
       #stai-panel .stai-shortcut kbd{display:inline-flex;align-items:center;justify-content:center;min-width:19px;height:19px;border:1px solid #58717b;border-radius:4px;background:#203640;color:#fff;font:700 10px system-ui}
-      #stai-panel .stai-actions,#stai-panel .stai-status,#stai-panel .stai-prompt,#stai-panel .stai-auto,#stai-panel .stai-answer,#stai-panel .stai-foot,#stai-panel .stai-accept-wrap{margin-right:94px}
+      #stai-panel .stai-actions,#stai-panel .stai-status,#stai-panel .stai-prompt,#stai-panel .stai-auto,#stai-panel .stai-answer,#stai-panel .stai-foot,#stai-panel .stai-accept-wrap,#stai-panel .stai-files{margin-right:94px}
       #stai-panel .stai-actions{gap:4px} #stai-panel .stai-actions .stai-btn{padding:5px 3px;font-size:9px}
       @media(max-width:500px){#stai-panel{right:8px;bottom:70px;width:calc(100vw - 16px)}#stai-launcher{right:12px;bottom:12px}}
     </style>
@@ -38,6 +47,12 @@
       <div class="stai-status" role="status">Open the floating window, then start sharing your screen.</div>
       <div class="stai-accept-wrap" style="padding:0 11px 8px"><button class="stai-btn stai-accept" type="button" style="width:100%;border-color:#8a7541;background:#352d1b;color:#f4d98a">Accept Llama License</button><div class="stai-accept-status" role="status" style="padding:5px 2px 0;color:#a9bbc3;font-size:10px">One-time Cloudflare model agreement. Click only if you accept the terms.</div></div>
       <textarea class="stai-prompt" aria-label="AI prompt">Look at my shared screen. Describe what is happening and help me with the task I am working on. Be specific and use the visible content.</textarea>
+      <section class="stai-files" aria-label="Files for AI analysis">
+        <div class="stai-files-title"><span>ATTACH FILES FOR ANALYSIS</span><span class="stai-file-count">0 files</span></div>
+        <small class="stai-files-help">Add PDFs, Word documents, spreadsheets, CSV, text, Markdown, or JSON. The AI reads their contents with your question.</small>
+        <div class="stai-file-controls"><label class="stai-file-pick">＋ Choose files<input class="stai-file-input" type="file" multiple accept=".pdf,.docx,.xlsx,.xls,.csv,.txt,.md,.json,.xml,.html,.log"></label><button class="stai-file-clear" type="button">Clear files</button></div>
+        <div class="stai-file-list">No files attached.</div><div class="stai-file-status" role="status">Files are parsed in your browser before being sent for analysis.</div>
+      </section>
       <label class="stai-auto"><input class="stai-auto-check" type="checkbox"> Analyze automatically every 5 seconds</label>
       <div class="stai-answer" aria-live="polite">Your screen analysis will appear here.</div>
       <div class="stai-foot">Screen capture starts only after you approve Chrome's sharing prompt. Stop sharing at any time with Chrome's sharing controls.</div>
@@ -46,6 +61,59 @@
   const $=s=>host.querySelector(s), panel=$("#stai-panel"), status=()=>panel.querySelector(".stai-status"), answer=()=>panel.querySelector(".stai-answer");
   const shareButton=panel.querySelector(".stai-share"), analyzeButton=panel.querySelector(".stai-analyze"), autoCheck=panel.querySelector(".stai-auto-check");
   const acceptButton=panel.querySelector(".stai-accept"), acceptStatus=panel.querySelector(".stai-accept-status");
+  const fileInput=panel.querySelector(".stai-file-input"),fileList=panel.querySelector(".stai-file-list"),fileCount=panel.querySelector(".stai-file-count"),fileStatus=panel.querySelector(".stai-file-status");
+  let attachedDocuments=[];
+  const MAX_FILE_BYTES=12*1024*1024,MAX_DOCUMENT_CHARS=60000;
+  function loadScript(src,ready){
+    return new Promise((resolve,reject)=>{
+      if(ready()){resolve();return;}
+      const existing=[...document.scripts].find(x=>x.src===src);
+      const script=existing||document.createElement("script");
+      if(!existing){script.src=src;script.async=true;document.head.appendChild(script);}
+      script.addEventListener("load",()=>ready()?resolve():reject(new Error("Document parser did not initialize.")),{once:true});
+      script.addEventListener("error",()=>reject(new Error("Could not load a document parser. Check your connection.")),{once:true});
+    });
+  }
+  async function parseDocument(file){
+    if(file.size>MAX_FILE_BYTES)throw new Error(file.name+" exceeds the 12 MB per-file limit.");
+    const ext=(file.name.split(".").pop()||"").toLowerCase();
+    if(["txt","md","csv","json","xml","html","log"].includes(ext))return await file.text();
+    if(ext==="pdf"){
+      await loadScript("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",()=>!!window.pdfjsLib);
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+      const pdf=await window.pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;let pages=[];
+      for(let i=1;i<=pdf.numPages;i++){const page=await pdf.getPage(i),content=await page.getTextContent();pages.push("[Page "+i+"] "+content.items.map(x=>x.str||"").join(" "));}
+      return pages.join("\n\n");
+    }
+    if(ext==="docx"){
+      await loadScript("https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js",()=>!!window.mammoth);
+      const result=await window.mammoth.extractRawText({arrayBuffer:await file.arrayBuffer()});return result.value;
+    }
+    if(["xlsx","xls"].includes(ext)){
+      await loadScript("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js",()=>!!window.XLSX);
+      const book=window.XLSX.read(await file.arrayBuffer(),{type:"array"});return book.SheetNames.map(name=>"SHEET: "+name+"\n"+window.XLSX.utils.sheet_to_csv(book.Sheets[name])).join("\n\n");
+    }
+    throw new Error(file.name+" has an unsupported file type.");
+  }
+  function renderAttachedFiles(){
+    fileCount.textContent=attachedDocuments.length+" file"+(attachedDocuments.length===1?"":"s");
+    fileList.textContent=attachedDocuments.length?attachedDocuments.map(x=>"• "+x.name+" ("+x.text.length.toLocaleString()+" characters)").join("\n"):"No files attached.";
+  }
+  fileInput.addEventListener("change",async()=>{
+    const incoming=[...fileInput.files];fileInput.value="";
+    if(!incoming.length)return;
+    fileInput.disabled=true;fileStatus.textContent="Reading "+incoming.length+" file(s)…";
+    for(const file of incoming){
+      if(attachedDocuments.some(x=>x.name===file.name)){fileStatus.textContent=file.name+" is already attached.";continue;}
+      try{const textContent=await parseDocument(file);if(!textContent.trim())throw new Error(file.name+" has no extractable text. Scanned PDFs may need OCR.");attachedDocuments.push({name:file.name,text:textContent});}
+      catch(error){fileStatus.textContent=error.message||String(error);}
+    }
+    renderAttachedFiles();
+    if(attachedDocuments.length)fileStatus.textContent="Ready. Attached text will be sent with your next question.";
+    fileInput.disabled=false;
+  });
+  panel.querySelector(".stai-file-clear").addEventListener("click",()=>{attachedDocuments=[];renderAttachedFiles();fileStatus.textContent="All attached files cleared.";});
+
   function setStatus(v){status().textContent=v;}
   function stopAuto(){if(timer){clearInterval(timer);timer=null;}}
   function stopCapture(){stopAuto();if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}if(video){video.srcObject=null;video.remove();video=null;}setStatus("Screen sharing stopped.");shareButton.textContent="Start screen share";}
@@ -72,9 +140,19 @@
     const order=["groq","openrouter","cloudflare"];
     const names={groq:"Groq",openrouter:"OpenRouter",cloudflare:"Cloudflare"};
     try{
-      setStatus("Capturing a frame for the AI providers…");
-      const image=captureFrame();
-      const prompt=panel.querySelector(".stai-prompt").value.trim()||"Describe what is visible on my screen.";
+      let image=null;
+      if(stream&&video&&video.videoWidth)image=captureFrame();
+      if(!image&&!attachedDocuments.length)throw new Error("Start screen sharing or attach at least one file first.");
+      setStatus(image?"Capturing screen and preparing files…":"Preparing attached files…");
+      let prompt=panel.querySelector(".stai-prompt").value.trim()||"Analyze the supplied files and answer my question.";
+      if(attachedDocuments.length){
+        const allText=attachedDocuments.map((f,i)=>"\n\n===== DOCUMENT "+(i+1)+": "+f.name+" =====\n"+f.text).join("");
+        const room=MAX_DOCUMENT_CHARS-prompt.length;
+        if(room<1000)throw new Error("Your question is too long to include the attached files.");
+        const included=allText.slice(0,room);
+        prompt+="\n\nUse the attached document contents as source material. Compare relevant details, answer every part, cite filenames and page/sheet labels when available, and clearly state if information is missing.\n"+included;
+        if(included.length<allText.length)prompt+="\n\n[Document text was shortened to fit the AI context limit; later content may be missing.]";
+      }
       const saved=localStorage.getItem("stai-next-provider")||"groq";
       const first=Math.max(0,order.indexOf(saved));
       const failures=[];
