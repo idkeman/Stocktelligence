@@ -24,26 +24,25 @@
       #stai-panel .stai-files-title{display:flex;justify-content:space-between;margin-bottom:3px;color:#dce9ed;font-size:9px;font-weight:700}
       #stai-panel .stai-files-help{display:none}
       #stai-panel .stai-file-controls{display:flex;gap:5px;align-items:center}
-      #stai-panel .stai-file-input{display:block;flex:1;width:100%;min-width:0;height:28px;max-width:100%;opacity:1;pointer-events:auto;appearance:auto;color:#c8d8de;font:9px system-ui}
-      #stai-panel .stai-file-input::file-selector-button{margin-right:5px;padding:4px 6px;border:1px solid #42616d;border-radius:5px;background:#1c303a;color:#e7f1f4;font:700 9px system-ui}
-      #stai-panel .stai-file-choose{display:none}
+      #stai-panel .stai-file-choose{flex:1;min-height:28px;border:1px solid #42616d;border-radius:5px;background:#1c303a;color:#e7f1f4;padding:4px 7px;font:700 9px system-ui}
+      #stai-file-picker{position:fixed!important;left:-10000px!important;top:0!important;width:1px!important;height:1px!important;opacity:0!important;pointer-events:none!important}
       #stai-panel .stai-file-clear{flex:0 0 auto;border:0;background:transparent;color:#9eb2bc;font-size:9px}
       #stai-panel .stai-file-list{max-height:30px;overflow:auto;margin-top:2px;color:#b9cbd2;font-size:8px;white-space:pre-wrap;overflow-wrap:anywhere}
       #stai-panel .stai-file-status{color:#91b9ae;font-size:8px;margin-top:2px}
       #stai-panel .stai-auto{flex:0 0 auto;display:flex;gap:6px;align-items:center;padding:0 10px 3px;color:#a9bbc3;font-size:9px}
       #stai-panel .stai-foot{display:none}
       @media(max-width:500px){#stai-panel{right:8px;bottom:54px;width:calc(100vw - 16px);height:min(470px,calc(100vh - 68px));max-height:calc(100vh - 68px)}#stai-launcher{right:12px;bottom:10px}}
-    </style>yle>
+    </style>
     <button id="stai-launcher" type="button">✳ Screen AI</button>
     <section id="stai-panel" aria-label="Screen AI floating assistant">
       <div class="stai-head"><div><strong>Screen AI</strong><small>Browser-native floating assistant</small></div><button class="stai-close" type="button" aria-label="Close">×</button></div>
             <div class="stai-actions"><button class="stai-btn stai-primary stai-share" type="button">Start screen share</button><button class="stai-btn stai-analyze" type="button">Analyze now</button></div>
-      <div class="stai-status" role="status">Open the floating window, then start sharing your screen.</div>
+      <div class="stai-status" role="status">Attach documents or start screen sharing to begin.</div>
       <textarea class="stai-prompt" aria-label="AI prompt">Look at my shared screen. Describe what is happening and help me with the task I am working on. Be specific and use the visible content.</textarea>
       <section class="stai-files" aria-label="Files for AI analysis">
         <div class="stai-files-title"><span>ATTACH FILES FOR ANALYSIS</span><span class="stai-file-count">0 files</span></div>
         
-        <div class="stai-file-controls"><input class="stai-file-input" type="file" multiple accept=".pdf,.docx,.xlsx,.xls,.csv,.txt,.md,.json,.xml,.html,.log"><button class="stai-file-clear" type="button">Clear</button></div>
+        <div class="stai-file-controls"><button class="stai-file-choose" type="button">＋ Attach files</button><button class="stai-file-clear" type="button">Clear</button></div>
         <div class="stai-file-list">No files attached.</div><div class="stai-file-status" role="status">Files are parsed in your browser before being sent for analysis.</div>
       </section>
       <label class="stai-auto"><input class="stai-auto-check" type="checkbox"> Analyze automatically every 5 seconds</label>
@@ -51,9 +50,14 @@
       <div class="stai-foot">Screen capture starts only after you approve Chrome's sharing prompt. Stop sharing at any time with Chrome's sharing controls.</div>
     </section>`;
   document.body.appendChild(host);
+  const fileInput=document.createElement("input");
+  fileInput.id="stai-file-picker";fileInput.type="file";fileInput.multiple=true;
+  fileInput.accept=".pdf,.docx,.xlsx,.xls,.csv,.txt,.md,.json,.xml,.html,.log";
+  host.appendChild(fileInput);
   const $=s=>host.querySelector(s), panel=$("#stai-panel"), status=()=>panel.querySelector(".stai-status"), answer=()=>panel.querySelector(".stai-answer");
   const shareButton=panel.querySelector(".stai-share"), analyzeButton=panel.querySelector(".stai-analyze"), autoCheck=panel.querySelector(".stai-auto-check");
-  const fileInput=panel.querySelector(".stai-file-input"),fileList=panel.querySelector(".stai-file-list"),fileCount=panel.querySelector(".stai-file-count"),fileStatus=panel.querySelector(".stai-file-status");
+  const fileList=panel.querySelector(".stai-file-list"),fileCount=panel.querySelector(".stai-file-count"),fileStatus=panel.querySelector(".stai-file-status");
+  panel.querySelector(".stai-file-choose").addEventListener("click",()=>{fileInput.click();});
   let attachedDocuments=[];
   const promptField=panel.querySelector(".stai-prompt");
   const PROMPT_STORAGE_KEY="stai-saved-prompt-v1";
