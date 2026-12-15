@@ -686,6 +686,85 @@
         </footer>
       </main>
     </div>
+
+    <button class="screen-ai-launcher" id="screen-ai-launcher" type="button" aria-expanded="false" aria-controls="screen-ai-panel"><span class="screen-ai-launcher-mark">✳</span><span>Screen AI</span></button>
+    <section class="screen-ai-panel" id="screen-ai-panel" aria-label="Screen AI assistant" aria-hidden="true">
+      <header class="screen-ai-header"><div class="screen-ai-title-wrap"><span class="screen-ai-mark">✳</span><div><strong>Screen AI</strong><small>Live visual assistant · Stocktelligence</small></div></div><button class="screen-ai-close" id="screen-ai-close" type="button" aria-label="Close Screen AI">×</button></header>
+      <div class="screen-ai-actions"><button class="screen-ai-primary" id="screen-ai-start" type="button">Share screen</button><button class="screen-ai-secondary" id="screen-ai-stop" type="button" disabled>Stop</button></div>
+      <div class="screen-ai-status" id="screen-ai-status" role="status" aria-live="polite">Not sharing. Your screen is only captured after you choose to share.</div>
+      <label class="screen-ai-auto"><input id="screen-ai-auto" type="checkbox" checked> Analyze automatically every 5 seconds</label>
+      <label class="screen-ai-prompt-label" for="screen-ai-prompt">What should I look for?</label>
+      <textarea class="screen-ai-prompt" id="screen-ai-prompt">Analyze what is visible on my screen. Explain the important details and help me with the task I'm working on.</textarea>
+      <div class="screen-ai-ask-row"><button class="screen-ai-secondary" id="screen-ai-analyze" type="button" disabled>Analyze now</button><button class="screen-ai-secondary" id="screen-ai-clear" type="button">Clear response</button></div>
+      <div class="screen-ai-answer" id="screen-ai-answer" aria-live="polite">Share your screen to let the AI inspect the dashboard or another window. You can ask questions or enable automatic analysis.</div>
+      <div class="screen-ai-foot">Screenshots are sent to the AI service only while screen sharing is active. Stop sharing at any time.</div>
+    </section>
+    <script>
+    (() => {
+      "use strict";
+      const ENDPOINT="https://rupaykpylimgskzioapx.supabase.co/functions/v1/smooth-service";
+      const $=id=>document.getElementById(id);
+      const launcher=$("screen-ai-launcher"),panel=$("screen-ai-panel"),start=$("screen-ai-start"),stop=$("screen-ai-stop"),analyzeButton=$("screen-ai-analyze"),status=$("screen-ai-status"),answer=$("screen-ai-answer"),prompt=$("screen-ai-prompt"),auto=$("screen-ai-auto");
+      const video=document.createElement("video");video.muted=true;video.playsInline=true;video.style.display="none";document.body.appendChild(video);
+      let stream=null,interval=null,busy=false,controller=null;
+      function setStatus(message,mode){status.textContent=message;status.className="screen-ai-status"+(mode?" "+mode:"");}
+      function openPanel(){panel.classList.add("open");panel.setAttribute("aria-hidden","false");launcher.setAttribute("aria-expanded","true");}
+      function closePanel(){panel.classList.remove("open");panel.setAttribute("aria-hidden","true");launcher.setAttribute("aria-expanded","false");}
+      launcher.addEventListener("click",()=>panel.classList.contains("open")?closePanel():openPanel());
+      $("screen-ai-close").addEventListener("click",closePanel);
+      $("screen-ai-clear").addEventListener("click",()=>answer.textContent="");
+      function stopSharing(){
+        if(interval){clearInterval(interval);interval=null;}
+        if(controller)controller.abort();
+        if(stream)stream.getTracks().forEach(track=>track.stop());
+        stream=null;video.srcObject=null;start.disabled=false;stop.disabled=true;analyzeButton.disabled=true;setStatus("Screen sharing stopped.");
+      }
+      function captureFrame(){
+        if(!stream||!video.videoWidth||!video.videoHeight)return null;
+        const scale=Math.min(1,1280/video.videoWidth,900/video.videoHeight),canvas=document.createElement("canvas");
+        canvas.width=Math.max(1,Math.round(video.videoWidth*scale));canvas.height=Math.max(1,Math.round(video.videoHeight*scale));
+        canvas.getContext("2d",{alpha:false}).drawImage(video,0,0,canvas.width,canvas.height);
+        return canvas.toDataURL("image/jpeg",0.76);
+      }
+      async function analyzeScreen(){
+        if(!stream||busy)return;
+        const image=captureFrame();if(!image){setStatus("Waiting for the shared screen…");return;}
+        busy=true;analyzeButton.disabled=true;setStatus("Analyzing the latest screenshot…","live");answer.textContent="";let output="";
+        controller=new AbortController();
+        try{
+          const symbol=$("selected-symbol")?.textContent?.trim(),price=$("selected-price")?.textContent?.trim();
+          const context=symbol?"\nDashboard context: selected ticker "+symbol+(price?", displayed price "+price:"")+".":"";
+          const response=await fetch(ENDPOINT,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({image,prompt:(prompt.value.trim()||"Describe what is visible on my screen.")+context}),signal:controller.signal});
+          if(!response.ok){let message="Request failed ("+response.status+").";try{const data=await response.json();message=data.error||message;if(data.details)message+="\n"+data.details;}catch(_){}throw new Error(message);}
+          if(!response.body)throw new Error("The AI response stream was empty.");
+          const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="";
+          while(true){
+            const part=await reader.read();if(part.done)break;buffer+=decoder.decode(part.value,{stream:true});
+            const lines=buffer.split("\n");buffer=lines.pop()||"";
+            for(const line of lines){const trimmed=line.trim();if(!trimmed.startsWith("data:"))continue;const data=trimmed.slice(5).trim();if(!data||data==="[DONE]")continue;
+              try{const event=JSON.parse(data),piece=event.choices?.[0]?.delta?.content;if(typeof piece==="string"&&piece){output+=piece;answer.textContent=output;answer.scrollTop=answer.scrollHeight;}}catch(_){}
+            }
+          }
+          if(!output)throw new Error("The AI returned no text. Check the model configuration and try again.");
+          setStatus("Analysis complete.","live");
+        }catch(error){if(error.name==="AbortError")return;answer.textContent="Screen AI error: "+(error.message||String(error));setStatus("Could not complete the analysis.","error");}
+        finally{busy=false;controller=null;analyzeButton.disabled=!stream;}
+      }
+      start.addEventListener("click",async()=>{
+        if(!navigator.mediaDevices?.getDisplayMedia){setStatus("Screen sharing is not supported in this browser. Use the HTTPS GitHub Pages site in a supported desktop browser.","error");return;}
+        try{
+          stream=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:5,max:10}},audio:false});video.srcObject=stream;await video.play();
+          start.disabled=true;stop.disabled=false;analyzeButton.disabled=false;setStatus("Sharing is active. Analyze now or wait for automatic analysis.","live");
+          stream.getVideoTracks()[0].addEventListener("ended",stopSharing,{once:true});
+          if(auto.checked)interval=setInterval(analyzeScreen,5000);analyzeScreen();
+        }catch(error){stream=null;setStatus(error.name==="NotAllowedError"?"Screen sharing was cancelled.":"Could not start screen sharing: "+(error.message||error),"error");}
+      });
+      stop.addEventListener("click",stopSharing);analyzeButton.addEventListener("click",analyzeScreen);
+      auto.addEventListener("change",()=>{if(!stream)return;if(auto.checked&&!interval)interval=setInterval(analyzeScreen,5000);if(!auto.checked&&interval){clearInterval(interval);interval=null;}});
+      window.addEventListener("pagehide",stopSharing);
+    })();
+    </script>
+
     <div class="toast" id="toast" role="status" aria-live="polite">
     </div>
   </body>
