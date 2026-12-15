@@ -29,6 +29,7 @@
       <div class="stai-head"><div><strong>Screen AI</strong><small>Browser-native floating assistant</small></div><button class="stai-close" type="button" aria-label="Close">×</button></div>
       <div class="stai-actions"><button class="stai-btn stai-primary stai-share" type="button">Start screen share</button><button class="stai-btn stai-analyze" type="button">Analyze now</button><button class="stai-btn stai-popout" type="button">Pop out</button></div>
       <div class="stai-status" role="status">Open the floating window, then start sharing your screen.</div>
+      <div style="padding:0 11px 8px"><button class="stai-btn stai-accept" type="button" style="width:100%;border-color:#8a7541;background:#352d1b;color:#f4d98a">Accept Llama License</button><div class="stai-accept-status" role="status" style="padding:5px 2px 0;color:#a9bbc3;font-size:10px">One-time Cloudflare model agreement. Click only if you accept the terms.</div></div>
       <textarea class="stai-prompt" aria-label="AI prompt">Look at my shared screen. Describe what is happening and help me with the task I am working on. Be specific and use the visible content.</textarea>
       <label class="stai-auto"><input class="stai-auto-check" type="checkbox"> Analyze automatically every 5 seconds</label>
       <div class="stai-answer" aria-live="polite">Your screen analysis will appear here.</div>
@@ -37,6 +38,7 @@
   document.body.appendChild(host);
   const $=s=>host.querySelector(s), panel=$("#stai-panel"), status=()=>panel.querySelector(".stai-status"), answer=()=>panel.querySelector(".stai-answer");
   const shareButton=panel.querySelector(".stai-share"), analyzeButton=panel.querySelector(".stai-analyze"), autoCheck=panel.querySelector(".stai-auto-check");
+  const acceptButton=panel.querySelector(".stai-accept"), acceptStatus=panel.querySelector(".stai-accept-status");
   function setStatus(v){status().textContent=v;}
   function stopAuto(){if(timer){clearInterval(timer);timer=null;}}
   function stopCapture(){stopAuto();if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}if(video){video.srcObject=null;video.remove();video=null;}setStatus("Screen sharing stopped.");shareButton.textContent="Start screen share";}
@@ -102,6 +104,17 @@
   });
   panel.querySelector(".stai-popout").addEventListener("click",openFloatingWindow);
   panel.querySelector(".stai-close").addEventListener("click",()=>{if(pipWindow&&!pipWindow.closed)pipWindow.close();panel.classList.remove("stai-open");});
+  acceptButton.addEventListener("click",async()=>{
+    if(acceptButton.disabled)return;
+    acceptButton.disabled=true;acceptButton.textContent="Submitting agreement…";acceptStatus.textContent="Sending the one-time agreement request to Cloudflare…";
+    try{
+      const response=await fetch(ENDPOINT+"?accept_cloudflare_terms=cf-agree-7d9a2c61e84b43f0a6d1c8e529b7f304",{method:"GET",cache:"no-store"});
+      const data=await response.json();
+      if(!response.ok||data.accepted!==true){const detail=data.result?.errors?.map(e=>e.message).join("; ")||data.error||data.details||("HTTP "+response.status);throw new Error(detail);}
+      acceptButton.textContent="Agreement accepted";acceptStatus.textContent="Cloudflare confirmed the agreement. You can now test the Cloudflare Screen AI provider.";
+      setStatus("Cloudflare Llama agreement accepted successfully.");
+    }catch(error){acceptButton.disabled=false;acceptButton.textContent="Retry Llama License Acceptance";acceptStatus.textContent="Acceptance was not confirmed: "+(error.message||String(error));setStatus("Cloudflare agreement request failed.");}
+  });
   shareButton.addEventListener("click",startCapture);analyzeButton.addEventListener("click",analyze);
   autoCheck.addEventListener("change",()=>{stopAuto();if(autoCheck.checked){if(!stream){autoCheck.checked=false;setStatus("Start screen sharing before enabling automatic analysis.");return;}analyze();timer=setInterval(analyze,5000);setStatus("Automatic analysis is on · every 5 seconds.");}else setStatus("Automatic analysis is off.");});
   window.addEventListener("pagehide",stopCapture);
