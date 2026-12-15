@@ -157,8 +157,7 @@
         prompt+="\n\nUse the attached document contents as source material. Compare relevant details, answer every part, cite filenames and page/sheet labels when available, and clearly state if information is missing.\n"+included;
         if(included.length<allText.length)prompt+="\n\n[Document text was shortened to fit the AI context limit; later content may be missing.]";
       }
-      const saved=localStorage.getItem("stai-next-provider");
-      const first=saved&&order.includes(saved)?order.indexOf(saved):0;
+      const first=0;
       const failures=[];
       for(let attempt=0;attempt<order.length;attempt++){
         const provider=order[(first+attempt)%order.length];
