@@ -141,8 +141,8 @@
   }
   async function analyze(){
     if(busy)return;busy=true;analyzeButton.disabled=true;
-    const order=["openai","groq","openrouter","cloudflare"];
-    const names={openai:"OpenAI",groq:"Groq",openrouter:"OpenRouter",cloudflare:"Cloudflare"};
+    const order=["groq","openrouter","cloudflare"];
+    const names={groq:"Groq",openrouter:"OpenRouter",cloudflare:"Cloudflare"};
     try{
       let image=null;
       if(stream&&video&&video.videoWidth)image=captureFrame();
