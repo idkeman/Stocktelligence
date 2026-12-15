@@ -37,12 +37,6 @@
       #stai-panel .stai-shortcut kbd{display:inline-flex;align-items:center;justify-content:center;min-width:19px;height:19px;border:1px solid #58717b;border-radius:4px;background:#203640;color:#fff;font:700 10px system-ui}
       #stai-panel .stai-actions,#stai-panel .stai-status,#stai-panel .stai-prompt,#stai-panel .stai-auto,#stai-panel .stai-answer,#stai-panel .stai-foot,#stai-panel .stai-accept-wrap,#stai-panel .stai-files{margin-right:94px}
       #stai-panel .stai-actions{gap:4px} #stai-panel .stai-actions .stai-btn{padding:5px 3px;font-size:9px}
-      #stai-panel{overflow:auto}
-      #stai-panel .stai-movable{position:relative;flex:0 0 auto;min-width:90px;min-height:28px;resize:both;overflow:auto;scrollbar-width:thin}
-      #stai-panel .stai-prompt-widget{margin:3px 94px 8px 11px;min-width:120px;min-height:70px;width:calc(100% - 105px)}
-      #stai-panel .stai-prompt-widget .stai-prompt{display:block;width:100%;margin:0;min-height:58px}
-      #stai-panel .stai-move-grip{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:flex-end;height:16px;margin:-2px 0 2px;color:#8da7b2;font:700 9px system-ui;cursor:move;touch-action:none;user-select:none}
-      #stai-panel .stai-move-grip::after{content:"⠿ MOVE / RESIZE";padding:1px 5px;border:1px solid #38525d;border-radius:4px;background:#172832}
       #stai-panel .stai-file-input{display:block;position:static;width:100%;height:30px;max-width:100%;opacity:1;pointer-events:auto;appearance:auto;color:#c8d8de;font:10px system-ui}
       #stai-panel .stai-file-choose{display:none}
       #stai-panel .stai-files{min-height:110px}
@@ -129,34 +123,6 @@
   });
   panel.querySelector(".stai-file-clear").addEventListener("click",()=>{attachedDocuments=[];renderAttachedFiles();fileStatus.textContent="All attached files cleared.";});
 
-  // Every section has its own drag handle and native resize corner. Save layout locally.
-  const LAYOUT_KEY="stai-panel-layout-v1";
-  let savedLayout={};try{savedLayout=JSON.parse(localStorage.getItem(LAYOUT_KEY)||"{}")||{};}catch(_){}
-  // A textarea cannot contain a drag handle, so give the prompt its own movable wrapper.
-  const promptWidget=document.createElement("div");promptWidget.className="stai-prompt-widget";
-  promptField.parentNode.insertBefore(promptWidget,promptField);promptWidget.appendChild(promptField);
-  const movableSections=[...panel.children];
-  function saveLayout(){try{localStorage.setItem(LAYOUT_KEY,JSON.stringify(savedLayout));}catch(_){}}
-  function setupMovable(el,index){
-    const key=el.classList[0]||("section-"+index),saved=savedLayout[key]||{};
-    el.classList.add("stai-movable");
-    const grip=document.createElement("div");grip.className="stai-move-grip";grip.setAttribute("aria-label","Drag to move this section");el.insertBefore(grip,el.firstChild);
-    if(Number.isFinite(saved.x)&&Number.isFinite(saved.y))el.style.transform="translate("+saved.x+"px,"+saved.y+"px)";
-    if(Number.isFinite(saved.w))el.style.width=saved.w+"px";
-    if(Number.isFinite(saved.h))el.style.height=saved.h+"px";
-    grip.addEventListener("pointerdown",event=>{
-      if(event.button!==0)return;event.preventDefault();
-      const startX=event.clientX,startY=event.clientY,initial=savedLayout[key]||{};
-      const initialX=Number(initial.x)||0,initialY=Number(initial.y)||0;
-      const move=e=>{const x=initialX+e.clientX-startX,y=initialY+e.clientY-startY;el.style.transform="translate("+x+"px,"+y+"px)";savedLayout[key]={...(savedLayout[key]||{}),x,y};};
-      const view=el.ownerDocument.defaultView;
-      const up=()=>{view.removeEventListener("pointermove",move);saveLayout();};
-      view.addEventListener("pointermove",move);view.addEventListener("pointerup",up,{once:true});
-    });
-    const rememberSize=()=>{const r=el.getBoundingClientRect();savedLayout[key]={...(savedLayout[key]||{}),w:Math.round(r.width),h:Math.round(r.height)};saveLayout();};
-    el.addEventListener("pointerup",rememberSize);
-  }
-  movableSections.forEach(setupMovable);
   function setStatus(v){status().textContent=v;}
   function stopAuto(){if(timer){clearInterval(timer);timer=null;}}
   function stopCapture(){stopAuto();if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}if(video){video.srcObject=null;video.remove();video=null;}setStatus("Screen sharing stopped.");shareButton.textContent="Start screen share";}
