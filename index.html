@@ -693,7 +693,7 @@
       <div class="screen-ai-actions"><button class="screen-ai-primary" id="screen-ai-start" type="button">Share screen</button><button class="screen-ai-secondary" id="screen-ai-stop" type="button" disabled>Stop</button></div>
       <div class="screen-ai-status" id="screen-ai-status" role="status" aria-live="polite">Not sharing. Choose Window in the browser picker to let Screen AI follow tab changes in that window. Choose a tab to keep sharing only that tab.</div>
       <div class="screen-ai-foot screen-ai-source-help">For tab-following: select <strong>Window</strong> (your browser window), not an individual Chrome tab. Switching tabs inside that window will then appear in the shared view. A tab-only share stays locked to the selected tab.</div>
-      <label class="screen-ai-auto"><input id="screen-ai-auto" type="checkbox" checked> Analyze automatically every 5 seconds</label>
+      <label class="screen-ai-auto"><input id="screen-ai-auto" type="checkbox"> Analyze automatically every 5 seconds</label>
       <label class="screen-ai-prompt-label" for="screen-ai-prompt">What should I look for?</label>
       <textarea class="screen-ai-prompt" id="screen-ai-prompt">Analyze what is visible on my screen. Explain the important details and help me with the task I'm working on.</textarea>
       <div class="screen-ai-ask-row"><button class="screen-ai-secondary" id="screen-ai-analyze" type="button" disabled>Analyze now</button><button class="screen-ai-secondary" id="screen-ai-clear" type="button">Clear response</button></div>
@@ -707,18 +707,27 @@
       const $=id=>document.getElementById(id);
       const launcher=$("screen-ai-launcher"),panel=$("screen-ai-panel"),start=$("screen-ai-start"),stop=$("screen-ai-stop"),analyzeButton=$("screen-ai-analyze"),status=$("screen-ai-status"),answer=$("screen-ai-answer"),prompt=$("screen-ai-prompt"),auto=$("screen-ai-auto");
       const video=document.createElement("video");video.muted=true;video.playsInline=true;video.style.display="none";document.body.appendChild(video);
-      let stream=null,interval=null,busy=false,controller=null;
+      let stream=null,interval=null,busy=false,controller=null,captureSurface=null;
       function setStatus(message,mode){status.textContent=message;status.className="screen-ai-status"+(mode?" "+mode:"");}
+      function stopAutoAnalysis(){
+        if(interval){clearInterval(interval);interval=null;}
+      }
+      function startAutoAnalysis(){
+        stopAutoAnalysis();
+        if(!stream||!auto.checked)return;
+        analyzeScreen();
+        interval=setInterval(analyzeScreen,5000);
+      }
       function openPanel(){panel.classList.add("open");panel.setAttribute("aria-hidden","false");launcher.setAttribute("aria-expanded","true");}
       function closePanel(){panel.classList.remove("open");panel.setAttribute("aria-hidden","true");launcher.setAttribute("aria-expanded","false");}
       launcher.addEventListener("click",()=>panel.classList.contains("open")?closePanel():openPanel());
       $("screen-ai-close").addEventListener("click",closePanel);
       $("screen-ai-clear").addEventListener("click",()=>answer.textContent="");
       function stopSharing(){
-        if(interval){clearInterval(interval);interval=null;}
+        stopAutoAnalysis();
         if(controller)controller.abort();
         if(stream)stream.getTracks().forEach(track=>track.stop());
-        stream=null;video.srcObject=null;start.disabled=false;stop.disabled=true;analyzeButton.disabled=true;setStatus("Screen sharing stopped.");
+        stream=null;captureSurface=null;video.srcObject=null;start.disabled=false;stop.disabled=true;analyzeButton.disabled=true;setStatus("Screen sharing stopped.");
       }
       function captureFrame(){
         if(!stream||!video.videoWidth||!video.videoHeight)return null;
@@ -755,16 +764,28 @@
         if(!navigator.mediaDevices?.getDisplayMedia){setStatus("Screen sharing is not supported in this browser. Use the HTTPS GitHub Pages site in a supported desktop browser.","error");return;}
         try{
           stream=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:5,max:10},displaySurface:"window"},audio:false,surfaceSwitching:"include",preferCurrentTab:false});video.srcObject=stream;await video.play();
-          const captureSurface=stream.getVideoTracks()[0]?.getSettings?.().displaySurface;
-          if(captureSurface==="browser")setStatus("Sharing a single browser tab. To follow tab changes, stop and share the browser Window instead.","live");
-          else if(captureSurface==="window")setStatus("Sharing the browser window. Switch tabs in that window and Screen AI will follow the visible content.","live");
-          start.disabled=true;stop.disabled=false;analyzeButton.disabled=false;setStatus("Sharing is active. Analyze now or wait for automatic analysis.","live");
+          captureSurface=stream.getVideoTracks()[0]?.getSettings?.().displaySurface||"unknown";
+          start.disabled=true;stop.disabled=false;analyzeButton.disabled=false;
+          if(captureSurface==="browser"){
+            setStatus("This share is locked to one browser tab. Stop sharing, then choose the entire browser Window in the picker to follow tab changes.","error");
+          }else if(captureSurface==="window"){
+            setStatus("Browser window sharing is active. Screen AI will see whichever tab is visible in that shared window. Use Analyze now, or turn on automatic analysis.","live");
+          }else{
+            setStatus("Screen sharing is active. Use Analyze now, or turn on automatic analysis. To follow browser tabs, choose the entire browser Window in the picker.","live");
+          }
           stream.getVideoTracks()[0].addEventListener("ended",stopSharing,{once:true});
-          if(auto.checked)interval=setInterval(analyzeScreen,5000);analyzeScreen();
+          if(auto.checked)startAutoAnalysis();
         }catch(error){stream=null;setStatus(error.name==="NotAllowedError"?"Screen sharing was cancelled.":"Could not start screen sharing: "+(error.message||error),"error");}
       });
       stop.addEventListener("click",stopSharing);analyzeButton.addEventListener("click",analyzeScreen);
-      auto.addEventListener("change",()=>{if(!stream)return;if(auto.checked&&!interval)interval=setInterval(analyzeScreen,5000);if(!auto.checked&&interval){clearInterval(interval);interval=null;}});
+      auto.addEventListener("change",()=>{
+        if(auto.checked){
+          if(stream){startAutoAnalysis();setStatus("Automatic analysis is on (every 5 seconds).","live");}
+        }else{
+          stopAutoAnalysis();
+          if(stream)setStatus("Automatic analysis is off. Screen AI will only analyze when you press Analyze now.","live");
+        }
+      });
       window.addEventListener("pagehide",stopSharing);
     })();
     </script>
