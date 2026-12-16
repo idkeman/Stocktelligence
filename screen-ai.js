@@ -141,8 +141,8 @@
   }
   async function analyze(){
     if(busy)return;busy=true;analyzeButton.disabled=true;
-    const order=["zai","groq","openrouter","cohere","mixlayer","sensenova","cloudflare"];
-    const names={zai:"Z.AI",groq:"Groq",openrouter:"OpenRouter",cohere:"Cohere",mixlayer:"Mixlayer",sensenova:"SenseNova",cloudflare:"Cloudflare"};
+    const order=["zai","groq","openrouter","cohere","mixlayer","sensenova","moondream","vlmrun","unorouter","cloudflare"];
+    const names={zai:"Z.AI",groq:"Groq",openrouter:"OpenRouter",cohere:"Cohere",mixlayer:"Mixlayer",sensenova:"SenseNova",moondream:"Moondream",vlmrun:"VLM Run",unorouter:"UnoRouter",cloudflare:"Cloudflare"};
     try{
       let image=null;
       if(stream&&video&&video.videoWidth)image=captureFrame();
@@ -157,7 +157,8 @@
         prompt+="\n\nUse the attached document contents as source material. Compare relevant details, answer every part, cite filenames and page/sheet labels when available, and clearly state if information is missing.\n"+included;
         if(included.length<allText.length)prompt+="\n\n[Document text was shortened to fit the AI context limit; later content may be missing.]";
       }
-      const first=0;
+      let first=0;
+      try{const savedNext=localStorage.getItem("stai-next-provider");if(order.includes(savedNext))first=order.indexOf(savedNext);}catch(_){}
       const failures=[];
       for(let attempt=0;attempt<order.length;attempt++){
         const provider=order[(first+attempt)%order.length];
