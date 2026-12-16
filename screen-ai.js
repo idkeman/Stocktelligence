@@ -223,8 +223,22 @@
       pipWindow.document.head.appendChild(host.querySelector("style").cloneNode(true));
       const style=document.createElement("style");
       style.textContent="#stai-panel{position:relative!important;inset:auto!important;display:flex!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;margin:0!important}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101923}#stai-panel .stai-head{position:sticky;top:0}";
-      pipWindow.document.head.appendChild(style);pipWindow.document.body.appendChild(panel);
-      pipWindow.addEventListener("pagehide",()=>{pipWindow=null;if(host.isConnected)host.appendChild(panel);panel.classList.remove("stai-open");},{once:true});
+      pipWindow.document.head.appendChild(style);
+      // The file input must live in the same document as its button. Browsers
+      // block file-picker activation when a PiP button clicks an input in the
+      // opener document, even when the click handler itself is valid.
+      pipWindow.document.body.appendChild(panel);
+      pipWindow.document.body.appendChild(fileInput);
+      pipWindow.addEventListener("pagehide",()=>{
+        const closedWindow=pipWindow;
+        pipWindow=null;
+        // Restore both nodes to the main page so uploads still work after PiP closes.
+        if(host.isConnected){
+          host.appendChild(fileInput);
+          host.appendChild(panel);
+        }
+        panel.classList.remove("stai-open");
+      },{once:true});
       setStatus("Screen AI is floating. Switch tabs while sharing.");
     }catch(error){pipWindow=null;panel.classList.add("stai-open");setStatus("Automatic floating was blocked; the compact corner panel remains here. "+(error.message||error));}
   }
