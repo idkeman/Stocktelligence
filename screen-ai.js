@@ -149,13 +149,16 @@
       if(!image&&!attachedDocuments.length)throw new Error("Start screen sharing or attach at least one file first.");
       setStatus(image?"Capturing screen and preparing files…":"Preparing attached files…");
       let prompt=panel.querySelector(".stai-prompt").value.trim()||"Analyze the supplied files and answer my question.";
+      const documents=[];
       if(attachedDocuments.length){
-        const allText=attachedDocuments.map((f,i)=>"\n\n===== DOCUMENT "+(i+1)+": "+f.name+" =====\n"+f.text).join("");
-        const room=MAX_DOCUMENT_CHARS-prompt.length;
-        if(room<1000)throw new Error("Your question is too long to include the attached files.");
-        const included=allText.slice(0,room);
-        prompt+="\n\nUse the attached document contents as source material. Compare relevant details, answer every part, cite filenames and page/sheet labels when available, and clearly state if information is missing.\n"+included;
-        if(included.length<allText.length)prompt+="\n\n[Document text was shortened to fit the AI context limit; later content may be missing.]";
+        let remaining=MAX_DOCUMENT_CHARS;
+        for(const file of attachedDocuments){
+          if(remaining<=0)break;
+          const textContent=file.text.slice(0,remaining);
+          documents.push({name:file.name,text:textContent});
+          remaining-=textContent.length;
+        }
+        if(!documents.length)throw new Error("The attached files contain no text to send.");
       }
       let first=0;
       try{const savedNext=localStorage.getItem("stai-next-provider");if(order.includes(savedNext))first=order.indexOf(savedNext);}catch(_){}
@@ -164,7 +167,7 @@
         const provider=order[(first+attempt)%order.length];
         setStatus("Trying "+names[provider]+(attempt?" after the previous provider rejected the request…":"…"));
         try{
-          const response=await fetch(ENDPOINT,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({provider,image,prompt})});
+          const response=await fetch(ENDPOINT,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({provider,image,prompt,documents})});
           if(!response.ok){
             let detail="HTTP "+response.status;
             try{const d=await response.json();detail=d.error||detail;if(d.details)detail+=" · "+d.details;}catch(_){}
