@@ -3,7 +3,7 @@
   if (window.__stocktelligenceWebScreenAI) return;
   window.__stocktelligenceWebScreenAI = true;
   const ENDPOINT = "https://rupaykpylimgskzioapx.supabase.co/functions/v1/smooth-service";
-  let stream=null, video=null, busy=false, timer=null, pipWindow=null;
+  let stream=null, video=null, busy=false, timer=null, pipWindow=null, openFullAfterPiP=false;
   const host=document.createElement("div");
   host.id="stocktelligence-screen-ai";
   host.innerHTML = `
@@ -233,7 +233,8 @@
       if(requestedProvider!=="auto"&&order.includes(requestedProvider))first=order.indexOf(requestedProvider);
       else try{const savedNext=localStorage.getItem("stai-next-provider");if(order.includes(savedNext))first=order.indexOf(savedNext);}catch(_){}
       const failures=[];
-      for(let attempt=0;attempt<order.length;attempt++){
+      const maxAttempts=requestedProvider==="auto"?order.length:1;
+      for(let attempt=0;attempt<maxAttempts;attempt++){
         const provider=order[(first+attempt)%order.length];
         setStatus("Trying "+names[provider]+(attempt?" after the previous provider rejected the request…":"…"));
         try{
@@ -297,6 +298,7 @@
     try{
       if(pipWindow&&!pipWindow.closed){pipWindow.focus();return;}
       pipWindow=await window.documentPictureInPicture.requestWindow({width:350,height:470});
+      pipWindow.document.addEventListener("keydown",handleShortcut);
       pipWindow.document.head.appendChild(host.querySelector("style").cloneNode(true));
       const style=document.createElement("style");
       style.textContent="#stai-panel{position:relative!important;inset:auto!important;display:flex!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;margin:0!important}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101923}#stai-panel .stai-head{position:sticky;top:0}";
@@ -317,6 +319,7 @@
           host.appendChild(panel);
         }
         panel.classList.remove("stai-open");
+        if(openFullAfterPiP){openFullAfterPiP=false;panel.classList.add("stai-open","stai-fullscreen");}
       },{once:true});
       setStatus("Screen AI is floating. Switch tabs while sharing.");
     }catch(error){pipWindow=null;panel.classList.add("stai-open");setStatus("Automatic floating was blocked; the compact corner panel remains here. "+(error.message||error));}
@@ -324,8 +327,8 @@
   function handleShortcut(event){
     if(event.altKey&&event.key.toLowerCase()==="p"&&!event.ctrlKey&&!event.metaKey&&!event.repeat){
       event.preventDefault();event.stopPropagation();
+      if(pipWindow&&!pipWindow.closed){openFullAfterPiP=true;pipWindow.close();return;}
       panel.classList.add("stai-open");panel.classList.toggle("stai-fullscreen");
-      if(pipWindow&&!pipWindow.closed)pipWindow.focus();
       return;
     }
     if(event.ctrlKey||event.metaKey||event.altKey||event.repeat)return;
@@ -342,7 +345,6 @@
     if((event.ctrlKey||event.metaKey)&&event.key==="Enter"){event.preventDefault();analyze();}
   });
   panel.querySelector(".stai-chat-clear").addEventListener("click",()=>{chatHistory.length=0;renderChat();});
-  if(pipWindow&&!pipWindow.closed)pipWindow.document.addEventListener("keydown",handleShortcut);
   $("#stai-launcher").addEventListener("click",()=>{
     if(pipWindow&&!pipWindow.closed)pipWindow.focus();
     else panel.classList.toggle("stai-open");
