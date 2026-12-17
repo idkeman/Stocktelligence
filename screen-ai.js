@@ -12,7 +12,19 @@
       #stai-panel{position:fixed;right:12px;bottom:58px;z-index:2147483000;width:350px;height:min(470px,calc(100vh - 76px));max-width:calc(100vw - 20px);max-height:calc(100vh - 76px);display:none;flex-direction:column;overflow:hidden;border:1px solid #31505b;border-radius:13px;background:#101923;color:#eaf2f5;box-shadow:0 18px 55px #0009;font:11px/1.35 system-ui}
       #stai-panel.stai-open{display:flex} #stai-panel *{box-sizing:border-box;min-width:0}
       #stai-panel.stai-fullscreen{position:fixed!important;inset:2vh 2vw!important;width:96vw!important;height:96vh!important;max-width:96vw!important;max-height:96vh!important;z-index:2147483646!important;border-radius:14px!important}
-      #stai-panel.stai-fullscreen .stai-prompt{flex:0 0 100px;height:100px;max-height:22vh;font-size:13px}
+      #stai-panel.stai-fullscreen .stai-prompt{flex:0 0 76px;height:76px;max-height:18vh;font-size:14px;resize:none}
+      #stai-panel.stai-fullscreen .stai-chat-stream{flex:1 1 auto;min-height:120px;overflow-y:auto;display:flex;flex-direction:column;gap:14px;padding:20px clamp(16px,7vw,100px)}
+      #stai-panel.stai-fullscreen .stai-chat-message{max-width:min(850px,88%);padding:13px 16px;border-radius:14px;font-size:14px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+      #stai-panel.stai-fullscreen .stai-chat-message.user{align-self:flex-end;background:#185e56;color:#fff;border-bottom-right-radius:4px}
+      #stai-panel.stai-fullscreen .stai-chat-message.assistant{align-self:flex-start;background:#1b2b35;color:#e8f1f4;border-bottom-left-radius:4px}
+      #stai-panel.stai-fullscreen .stai-chat-message .who{display:block;margin-bottom:5px;font-size:10px;font-weight:700;opacity:.72}
+      #stai-panel.stai-fullscreen .stai-composer{display:flex;align-items:flex-end;gap:8px;padding:10px 12px 14px;border-top:1px solid #293f49;background:#111e27}
+      #stai-panel.stai-fullscreen .stai-prompt{flex:1 1 auto;width:auto;min-height:62px;height:62px;max-height:160px;margin:0;padding:12px;border-radius:12px;font-size:14px}
+      #stai-panel.stai-fullscreen .stai-composer .stai-analyze{flex:0 0 100px;min-height:44px;border-radius:10px;font-size:13px}
+      #stai-panel.stai-fullscreen .stai-attachment-row{margin:6px 12px;flex:0 0 auto}
+      #stai-panel.stai-fullscreen .stai-chat-tools{display:none}
+      #stai-panel.stai-fullscreen .stai-actions{padding:8px 12px 2px}
+      #stai-panel.stai-fullscreen .stai-status{padding:4px 14px}
       #stai-panel.stai-fullscreen .stai-answer{font-size:13px;padding:14px}
       #stai-panel.stai-fullscreen .stai-status{font-size:11px}
       #stai-panel .stai-provider{max-width:155px;min-height:28px;border:1px solid #42616d;border-radius:6px;background:#0b131a;color:#eaf2f5;padding:4px;font:10px system-ui}
@@ -73,7 +85,7 @@
           <div class="stai-image-list">No images attached.</div><div class="stai-image-status" role="status">Images accompany your prompt.</div>
         </section>
       </div> <label class="stai-auto"><input class="stai-auto-check" type="checkbox"> Analyze automatically every 5 seconds</label>
-      <div class="stai-chat-tools"><span style="color:#9eb2bc;font-size:9px">Conversation</span><button class="stai-chat-clear" type="button">Clear chat</button></div><div class="stai-answer" aria-live="polite">Choose an AI provider, type a message, and press Send message.</div>
+      <div class="stai-chat-tools"><span style="color:#9eb2bc;font-size:9px">Conversation</span><button class="stai-chat-clear" type="button">Clear chat</button></div><div class="stai-answer stai-chat-stream" aria-live="polite"><div class="stai-chat-message assistant"><span class="who">ASSISTANT</span>Hey! What would you like help with?</div></div><div class="stai-composer"><textarea class="stai-prompt" aria-label="Message to selected AI" placeholder="Message the AI…"></textarea><button class="stai-btn stai-primary stai-analyze" type="button">Send</button></div>
       <div class="stai-foot">Screen capture starts only after you approve Chrome's sharing prompt. Stop sharing at any time with Chrome's sharing controls.</div>
     </section>`;
   document.body.appendChild(host);
@@ -87,7 +99,17 @@
   const $=s=>host.querySelector(s), panel=$("#stai-panel"), status=()=>panel.querySelector(".stai-status"), answer=()=>panel.querySelector(".stai-answer");
   const shareButton=panel.querySelector(".stai-share"), analyzeButton=panel.querySelector(".stai-analyze"), autoCheck=panel.querySelector(".stai-auto-check"),providerSelect=panel.querySelector(".stai-provider");
   const chatHistory=[];
-  function renderChat(){answer().textContent=chatHistory.length?chatHistory.map(m=>(m.role==="user"?"YOU":"AI · "+m.provider)+"\n"+m.text).join("\n\n────────────────────\n\n"):"Your conversation will appear here.";}
+
+  function renderChat(){
+    const stream=answer();stream.replaceChildren();
+    if(!chatHistory.length){const welcome=document.createElement("div");welcome.className="stai-chat-message assistant";welcome.textContent="Hey! What would you like help with?";stream.appendChild(welcome);return;}
+    for(const message of chatHistory){
+      const bubble=document.createElement("div");bubble.className="stai-chat-message "+(message.role==="user"?"user":"assistant");
+      const who=document.createElement("span");who.className="who";who.textContent=message.role==="user"?"YOU":"ASSISTANT · "+(message.provider||"AI");
+      const body=document.createElement("div");body.textContent=message.text;bubble.append(who,body);stream.appendChild(bubble);
+    }
+    stream.scrollTop=stream.scrollHeight;
+  }
   const fileList=panel.querySelector(".stai-file-list"),fileCount=panel.querySelector(".stai-file-count"),fileStatus=panel.querySelector(".stai-file-status");
   const imageList=panel.querySelector(".stai-image-list"),imageCount=panel.querySelector(".stai-image-count"),imageStatus=panel.querySelector(".stai-image-status");
   panel.querySelector(".stai-file-choose").addEventListener("click",()=>{fileInput.click();});
