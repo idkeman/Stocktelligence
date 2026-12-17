@@ -3,7 +3,7 @@
   if (window.__stocktelligenceWebScreenAI) return;
   window.__stocktelligenceWebScreenAI = true;
   const ENDPOINT = "https://rupaykpylimgskzioapx.supabase.co/functions/v1/smooth-service";
-  let stream=null, video=null, busy=false, timer=null, pipWindow=null, openFullAfterPiP=false;
+  let stream=null, video=null, busy=false, timer=null, pipWindow=null;
   const host=document.createElement("div");
   host.id="stocktelligence-screen-ai";
   host.innerHTML = `
@@ -323,7 +323,7 @@
       pipWindow.document.addEventListener("keydown",handleShortcut);
       pipWindow.document.head.appendChild(host.querySelector("style").cloneNode(true));
       const style=document.createElement("style");
-      style.textContent="#stai-panel{position:relative!important;inset:auto!important;display:flex!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;margin:0!important}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101923}#stai-panel .stai-head{position:sticky;top:0}";
+      style.textContent="#stai-panel{position:relative!important;inset:auto!important;display:flex!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;margin:0!important}#stai-panel.stai-fullscreen{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;max-width:100vw!important;max-height:100vh!important;border:0!important;border-radius:0!important;z-index:2147483646!important}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101923}#stai-panel .stai-head{position:sticky;top:0}";
       pipWindow.document.head.appendChild(style);
       // The file input must live in the same document as its button. Browsers
       // block file-picker activation when a PiP button clicks an input in the
@@ -341,7 +341,6 @@
           host.appendChild(panel);
         }
         panel.classList.remove("stai-open");
-        if(openFullAfterPiP){openFullAfterPiP=false;panel.classList.add("stai-open","stai-fullscreen");}
       },{once:true});
       setStatus("Screen AI is floating. Switch tabs while sharing.");
     }catch(error){pipWindow=null;panel.classList.add("stai-open");setStatus("Automatic floating was blocked; the compact corner panel remains here. "+(error.message||error));}
@@ -349,7 +348,7 @@
   function handleShortcut(event){
     if(event.altKey&&event.key.toLowerCase()==="p"&&!event.ctrlKey&&!event.metaKey&&!event.repeat){
       event.preventDefault();event.stopPropagation();
-      if(pipWindow&&!pipWindow.closed){openFullAfterPiP=true;pipWindow.close();return;}
+      if(pipWindow&&!pipWindow.closed){panel.classList.toggle("stai-fullscreen");pipWindow.focus();return;}
       panel.classList.add("stai-open");panel.classList.toggle("stai-fullscreen");
       return;
     }
