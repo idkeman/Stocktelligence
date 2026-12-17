@@ -3,7 +3,7 @@
   if (window.__stocktelligenceWebScreenAI) return;
   window.__stocktelligenceWebScreenAI = true;
   const ENDPOINT = "https://rupaykpylimgskzioapx.supabase.co/functions/v1/smooth-service";
-  let stream=null, video=null, busy=false, timer=null, pipWindow=null;
+  let stream=null, video=null, busy=false, timer=null, pipWindow=null, startingCapture=false;
   const host=document.createElement("div");
   host.id="stocktelligence-screen-ai";
   host.innerHTML = `
@@ -208,18 +208,30 @@
   function stopCapture(){stopAuto();if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}if(video){video.srcObject=null;video.remove();video=null;}setStatus("Screen sharing stopped.");shareButton.textContent="Start screen share";}
   async function startCapture(){
     if(stream){stopCapture();return;}
+    if(startingCapture)return;
     if(!navigator.mediaDevices?.getDisplayMedia){setStatus("Screen sharing is not supported here. Use recent desktop Chrome or Edge.");return;}
-    // Both permission requests are initiated from the same share-button gesture.
-    const pipTask=openFloatingWindow();
+    startingCapture=true;
     try{
       setStatus("Choose the screen, window, or browser tab you want to share…");
-      const captureTask=navigator.mediaDevices.getDisplayMedia({video:{frameRate:5},audio:false,preferCurrentTab:false,selfBrowserSurface:"exclude",surfaceSwitching:"include",monitorTypeSurfaces:"include"});
+      // Request screen capture first. PiP can consume transient user activation,
+      // which otherwise makes getDisplayMedia fail intermittently on first click.
+      // Both calls are still started synchronously from the original button gesture.
+      const captureTask=navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:5,max:10}},audio:false,preferCurrentTab:false,selfBrowserSurface:"exclude",surfaceSwitching:"include",monitorTypeSurfaces:"include"});
+      const pipTask=openFloatingWindow();
       stream=await captureTask;
       await pipTask;
-      video=document.createElement("video");video.muted=true;video.playsInline=true;video.srcObject=stream;await video.play();
-      stream.getVideoTracks()[0].addEventListener("ended",stopCapture,{once:true});
+      video=document.createElement("video");video.muted=true;video.playsInline=true;video.srcObject=stream;
+      await video.play();
+      const track=stream.getVideoTracks()[0];
+      if(!track)throw new Error("The selected source did not provide a video track. Try sharing the screen or a window.");
+      track.addEventListener("ended",stopCapture,{once:true});
       shareButton.textContent="Stop sharing";setStatus("Screen shared · press Analyze for an answer.");
-    }catch(error){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}setStatus(error?.name==="NotAllowedError"?"Screen sharing was cancelled or permission was denied.":"Could not start screen sharing: "+(error.message||error));}
+    }catch(error){
+      if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}
+      if(video){video.srcObject=null;video.remove();video=null;}
+      shareButton.textContent="Start screen share";
+      setStatus(error?.name==="NotAllowedError"?"Screen sharing was cancelled or permission was denied. Click Start screen share and choose a source.":error?.name==="NotReadableError"?"Chrome could not access that source. Close other apps or tabs using it, then try again.":"Could not start screen sharing: "+(error.message||error));
+    }finally{startingCapture=false;}
   }
   function captureFrame(){
     if(!stream||!video||!video.videoWidth)throw new Error("Start screen sharing first.");
