@@ -21,6 +21,8 @@
       #stai-panel .stai-prompt{flex:0 0 48px;width:calc(100% - 18px);height:48px;min-height:42px;max-height:64px;resize:vertical;margin:3px 9px 5px;padding:7px;border:1px solid #314954;border-radius:7px;background:#0b131a;color:#eaf2f5;font:10px/1.35 system-ui}
       #stai-panel .stai-answer{flex:1 1 auto;min-height:70px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 9px 8px;padding:9px;border:1px solid #293f49;border-radius:8px;background:#0b131a;color:#dce9ed;font-size:10px}
       #stai-panel .stai-files{flex:0 0 auto;margin:0 9px 4px;padding:6px;border:1px solid #314954;border-radius:7px;background:#101e27}
+      #stai-panel .stai-attachment-row{flex:0 0 auto;display:flex;gap:6px;margin:0 9px 4px}
+      #stai-panel .stai-files,#stai-panel .stai-images{flex:1 1 50%;min-width:0;margin:0;padding:6px;border:1px solid #314954;border-radius:7px;background:#101e27}
       #stai-panel .stai-files-title{display:flex;justify-content:space-between;margin-bottom:3px;color:#dce9ed;font-size:9px;font-weight:700}
       #stai-panel .stai-files-help{display:none}
       #stai-panel .stai-file-controls{display:flex;gap:5px;align-items:center}
@@ -29,6 +31,9 @@
       #stai-panel .stai-file-clear{flex:0 0 auto;border:0;background:transparent;color:#9eb2bc;font-size:9px}
       #stai-panel .stai-file-list{max-height:30px;overflow:auto;margin-top:2px;color:#b9cbd2;font-size:8px;white-space:pre-wrap;overflow-wrap:anywhere}
       #stai-panel .stai-file-status{color:#91b9ae;font-size:8px;margin-top:2px}
+      #stai-panel .stai-image-list{max-height:30px;overflow:auto;margin-top:2px;color:#b9cbd2;font-size:8px;white-space:pre-wrap;overflow-wrap:anywhere}
+      #stai-panel .stai-image-status{color:#91b9ae;font-size:8px;margin-top:2px}
+      #stai-image-picker{position:fixed!important;left:-10000px!important;top:0!important;width:1px!important;height:1px!important;opacity:0!important;pointer-events:none!important}
       #stai-panel .stai-auto{flex:0 0 auto;display:flex;gap:6px;align-items:center;padding:0 10px 3px;color:#a9bbc3;font-size:9px}
       #stai-panel .stai-foot{display:none}
       @media(max-width:500px){#stai-panel{right:8px;bottom:54px;width:calc(100vw - 16px);height:min(470px,calc(100vh - 68px));max-height:calc(100vh - 68px)}#stai-launcher{right:12px;bottom:10px}}
@@ -39,13 +44,18 @@
             <div class="stai-actions"><button class="stai-btn stai-primary stai-share" type="button">Start screen share</button><button class="stai-btn stai-analyze" type="button">Analyze now</button></div>
       <div class="stai-status" role="status">Attach documents or start screen sharing to begin.</div>
       <textarea class="stai-prompt" aria-label="AI prompt">Look at my shared screen. Describe what is happening and help me with the task I am working on. Be specific and use the visible content.</textarea>
-      <section class="stai-files" aria-label="Files for AI analysis">
-        <div class="stai-files-title"><span>ATTACH FILES FOR ANALYSIS</span><span class="stai-file-count">0 files</span></div>
-        
-        <div class="stai-file-controls"><button class="stai-file-choose" type="button">＋ Attach files</button><button class="stai-file-clear" type="button">Clear</button></div>
-        <div class="stai-file-list">No files attached.</div><div class="stai-file-status" role="status">Files are parsed in your browser before being sent for analysis.</div>
-      </section>
-      <label class="stai-auto"><input class="stai-auto-check" type="checkbox"> Analyze automatically every 5 seconds</label>
+      <div class="stai-attachment-row">
+        <section class="stai-files" aria-label="Document attachments">
+          <div class="stai-files-title"><span>ATTACH FILES</span><span class="stai-file-count">0 files</span></div>
+          <div class="stai-file-controls"><button class="stai-file-choose" type="button">＋ Attach files</button><button class="stai-file-clear" type="button">Clear</button></div>
+          <div class="stai-file-list">No files attached.</div><div class="stai-file-status" role="status">Document text extraction.</div>
+        </section>
+        <section class="stai-images" aria-label="Additional image attachments">
+          <div class="stai-files-title"><span>ATTACH IMAGES</span><span class="stai-image-count">0 images</span></div>
+          <div class="stai-file-controls"><button class="stai-image-choose stai-file-choose" type="button">＋ Add images</button><button class="stai-image-clear stai-file-clear" type="button">Clear</button></div>
+          <div class="stai-image-list">No images attached.</div><div class="stai-image-status" role="status">Images accompany your prompt.</div>
+        </section>
+      </div> <label class="stai-auto"><input class="stai-auto-check" type="checkbox"> Analyze automatically every 5 seconds</label>
       <div class="stai-answer" aria-live="polite">Your screen analysis will appear here.</div>
       <div class="stai-foot">Screen capture starts only after you approve Chrome's sharing prompt. Stop sharing at any time with Chrome's sharing controls.</div>
     </section>`;
@@ -53,12 +63,18 @@
   const fileInput=document.createElement("input");
   fileInput.id="stai-file-picker";fileInput.type="file";fileInput.multiple=true;
   fileInput.accept=".pdf,.docx,.xlsx,.xls,.csv,.txt,.md,.json,.xml,.html,.log";
+  const imageInput=document.createElement("input");
+  imageInput.id="stai-image-picker";imageInput.type="file";imageInput.multiple=true;imageInput.accept="image/*";
   host.appendChild(fileInput);
+  host.appendChild(imageInput);
   const $=s=>host.querySelector(s), panel=$("#stai-panel"), status=()=>panel.querySelector(".stai-status"), answer=()=>panel.querySelector(".stai-answer");
   const shareButton=panel.querySelector(".stai-share"), analyzeButton=panel.querySelector(".stai-analyze"), autoCheck=panel.querySelector(".stai-auto-check");
   const fileList=panel.querySelector(".stai-file-list"),fileCount=panel.querySelector(".stai-file-count"),fileStatus=panel.querySelector(".stai-file-status");
+  const imageList=panel.querySelector(".stai-image-list"),imageCount=panel.querySelector(".stai-image-count"),imageStatus=panel.querySelector(".stai-image-status");
   panel.querySelector(".stai-file-choose").addEventListener("click",()=>{fileInput.click();});
+  panel.querySelector(".stai-image-choose").addEventListener("click",()=>{imageInput.click();});
   let attachedDocuments=[];
+  let attachedImages=[];
   const promptField=panel.querySelector(".stai-prompt");
   const PROMPT_STORAGE_KEY="stai-saved-prompt-v1";
   try{const savedPrompt=localStorage.getItem(PROMPT_STORAGE_KEY);if(savedPrompt!==null)promptField.value=savedPrompt;}catch(_){}
@@ -115,6 +131,38 @@
   panel.querySelector(".stai-file-clear").addEventListener("click",()=>{attachedDocuments=[];renderAttachedFiles();fileStatus.textContent="All attached files cleared.";});
 
   function setStatus(v){status().textContent=v;}
+  function renderAttachedImages(){
+    imageCount.textContent=attachedImages.length+" images";
+    imageList.textContent=attachedImages.length?attachedImages.map(x=>"• "+x.name).join("\n"):"No images attached.";
+  }
+  imageInput.addEventListener("change",async()=>{
+    const incoming=[...imageInput.files];imageInput.value="";
+    if(!incoming.length)return;
+    imageInput.disabled=true;imageStatus.textContent="Preparing images…";
+    for(const file of incoming){
+      if(attachedImages.length>=6){imageStatus.textContent="Maximum of 6 images.";break;}
+      if(attachedImages.some(x=>x.name===file.name))continue;
+      if(!file.type.startsWith("image/"))continue;
+      if(file.size>10*1024*1024){imageStatus.textContent=file.name+" exceeds the 10 MB limit.";continue;}
+      try{
+        const bitmap=await createImageBitmap(file);
+        const scale=Math.min(1,1600/Math.max(bitmap.width,bitmap.height));
+        const canvas=document.createElement("canvas");
+        canvas.width=Math.max(1,Math.round(bitmap.width*scale));
+        canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+        canvas.getContext("2d").drawImage(bitmap,0,0,canvas.width,canvas.height);
+        bitmap.close();
+        attachedImages.push({name:file.name,data:canvas.toDataURL("image/jpeg",0.84)});
+      }catch(error){imageStatus.textContent=error.message||String(error);}
+    }
+    renderAttachedImages();
+    imageStatus.textContent=attachedImages.length?"Ready. Images will be included with your next prompt.":"No supported images added.";
+    imageInput.disabled=false;
+  });
+  panel.querySelector(".stai-image-clear").addEventListener("click",()=>{
+    attachedImages=[];renderAttachedImages();imageStatus.textContent="All additional images cleared.";
+  });
+
   function stopAuto(){if(timer){clearInterval(timer);timer=null;}}
   function stopCapture(){stopAuto();if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}if(video){video.srcObject=null;video.remove();video=null;}setStatus("Screen sharing stopped.");shareButton.textContent="Start screen share";}
   async function startCapture(){
@@ -146,10 +194,11 @@
     try{
       let image=null;
       if(stream&&video&&video.videoWidth)image=captureFrame();
-      if(!image&&!attachedDocuments.length)throw new Error("Start screen sharing or attach at least one file first.");
+      if(!image&&!attachedDocuments.length&&!attachedImages.length)throw new Error("Start screen sharing or attach a document or image first.");
       setStatus(image?"Capturing screen and preparing files…":"Preparing attached files…");
       let prompt=panel.querySelector(".stai-prompt").value.trim()||"Analyze the supplied files and answer my question.";
       const documents=[];
+      const images=attachedImages.map(item=>item.data);
       if(attachedDocuments.length){
         let remaining=MAX_DOCUMENT_CHARS;
         for(const file of attachedDocuments){
@@ -167,7 +216,7 @@
         const provider=order[(first+attempt)%order.length];
         setStatus("Trying "+names[provider]+(attempt?" after the previous provider rejected the request…":"…"));
         try{
-          const response=await fetch(ENDPOINT,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({provider,image,prompt,documents})});
+          const response=await fetch(ENDPOINT,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({provider,image,prompt,documents,images})});
           if(!response.ok){
             let detail="HTTP "+response.status;
             try{const d=await response.json();detail=d.error||detail;if(d.details)detail+=" · "+d.details;}catch(_){}
@@ -232,12 +281,14 @@
       // opener document, even when the click handler itself is valid.
       pipWindow.document.body.appendChild(panel);
       pipWindow.document.body.appendChild(fileInput);
+      pipWindow.document.body.appendChild(imageInput);
       pipWindow.addEventListener("pagehide",()=>{
         const closedWindow=pipWindow;
         pipWindow=null;
         // Restore both nodes to the main page so uploads still work after PiP closes.
         if(host.isConnected){
           host.appendChild(fileInput);
+          host.appendChild(imageInput);
           host.appendChild(panel);
         }
         panel.classList.remove("stai-open");
