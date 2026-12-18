@@ -164,6 +164,20 @@
               <div class="chart-tooltip" id="chart-tooltip" hidden>
               </div>
             </div>
+
+            <section class="trendline-analysis" aria-label="Automatic trendline analysis">
+              <div class="trendline-heading">
+                <div>
+                  <div class="panel-kicker">AUTOMATIC CHART PATTERN ANALYSIS</div>
+                  <h3>Trendline analysis</h3>
+                </div>
+                <span class="analysis-tag" id="trendline-touches">3 touches required</span>
+              </div>
+              <strong class="trendline-signal wait" id="trendline-signal">Analyzing chart…</strong>
+              <p id="trendline-detail">Trendlines are drawn from confirmed swing highs and lows. Wait for candle-close confirmation.</p>
+              <div class="trendline-key"><span><i class="trendline-support-key"></i> Rising support</span><span><i class="trendline-resistance-key"></i> Falling resistance</span><span>● Confirmed swing touch</span></div>
+              <small>Method: at least three aligned swing-point touches. A single candle crossing a line is not confirmation; the status checks consecutive closes and possible false breaks. Trendlines are heuristic and depend on the selected timeframe.</small>
+            </section>
             <div class="chart-legend">
               <span><i class="legend-line"></i> Price</span><span><i class="legend-open"></i> Market open <strong>9:30 AM ET</strong></span><span class="chart-source" id="chart-source">Historical intraday data</span>
             </div>
