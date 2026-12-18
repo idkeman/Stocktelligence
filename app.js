@@ -354,7 +354,7 @@
       try {
         const url = API_ROOT + '/v1/finance/search?q=' + encodeURIComponent(symbol) +
           '&newsCount=10&quotesCount=0';
-        const data = await fetchJson(url, priority);
+        const data = await fetchJson(url);
         const items = (Array.isArray(data.news) ? data.news : []).map(function (item) {
           const rawTime = Number(item.providerPublishTime);
           const link = item.link || (item.canonicalUrl && item.canonicalUrl.url);
@@ -395,7 +395,7 @@
       const url = API_ROOT + '/v8/finance/chart/' + encodeURIComponent(symbol) +
         '?range=' + encodeURIComponent(range) + '&interval=' + encodeURIComponent(interval) +
         '&includePrePost=false&events=div%2Csplits';
-      const data = await fetchJson(url);
+      const data = await fetchJson(url, priority);
       const result = data && data.chart && data.chart.result && data.chart.result[0];
       if (!result) throw new Error('No chart data returned for ' + symbol + '. Check the ticker and try again.');
       const quote = result.indicators && result.indicators.quote && result.indicators.quote[0];
