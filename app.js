@@ -162,7 +162,7 @@
   }
 
   function formatDateLabel(timestamp, range) {
-    if (range === '1d' || range === '5d') return formatEtTime(timestamp, false).replace(' ', '');
+    if (range === '1d' || range === '5d' || range === '15m') return formatEtTime(timestamp, false).replace(' ', '');
     return new Intl.DateTimeFormat('en-US', {
       timeZone: MARKET_TZ, month: 'numeric', day: 'numeric'
     }).format(new Date(timestamp));
@@ -1380,10 +1380,19 @@
 
   // Opening-range breakout: the first 15 minutes of regular trading define
   // the session high/low. A later candle must CLOSE outside that range.
-  function analyzeOpeningRange(bars) {
+  function analyzeOpeningRange(bars, nowTimestamp) {
     if (!Array.isArray(bars) || !bars.length) return { status: 'Intraday data unavailable', detail: 'Load five-minute intraday data to calculate the opening range.' };
+    const now = Number.isFinite(nowTimestamp) ? nowTimestamp : Date.now();
+    // Yahoo timestamps mark the START of each five-minute candle. Only use
+    // candles whose full interval has elapsed, so 9:40 is not treated as
+    // closed until 9:45 and a live candle cannot create a false signal.
+    const completedBars = bars.filter(function (bar) {
+      return bar && Number.isFinite(bar.timestamp) && Number.isFinite(bar.high) &&
+        Number.isFinite(bar.low) && Number.isFinite(bar.close) &&
+        bar.timestamp + 5 * 60 * 1000 <= now && isRegularBar(bar);
+    });
     const sessions = new Map();
-    bars.filter(function (bar) { return bar && isRegularBar(bar); })
+    completedBars
       .sort(function (a, b) { return a.timestamp - b.timestamp; })
       .forEach(function (bar) {
         const parts = getEtParts(bar.timestamp);
