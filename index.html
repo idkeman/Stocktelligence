@@ -145,6 +145,26 @@
                 </button>
               </div>
             </div>
+
+            <div class="chart-display-controls" aria-label="Chart display settings">
+              <div class="chart-type-controls" role="group" aria-label="Chart style">
+                <span class="chart-control-label">STYLE</span>
+                <button type="button" class="chart-style-button active" data-chart-type="line" aria-pressed="true">Line</button>
+                <button type="button" class="chart-style-button" data-chart-type="candles" aria-pressed="false">Candles</button>
+              </div>
+              <details class="chart-lines-settings">
+                <summary>Lines &amp; markers</summary>
+                <div class="chart-line-options">
+                  <label><input type="checkbox" data-chart-line="price" checked> Price line</label>
+                  <label><input type="checkbox" data-chart-line="support" checked> Rising support</label>
+                  <label><input type="checkbox" data-chart-line="resistance" checked> Falling resistance</label>
+                  <label><input type="checkbox" data-chart-line="previous" checked> Previous-day high / low</label>
+                  <label><input type="checkbox" data-chart-line="opening" checked> Opening-range high / low</label>
+                  <label><input type="checkbox" data-chart-line="marketOpen" checked> Market-open markers</label>
+                  <label><input type="checkbox" data-chart-line="sweep" checked> Sneaky Pivot sweep marker</label>
+                </div>
+              </details>
+            </div>
             <div class="price-summary">
               <div class="current-price" id="selected-price">
                 —
