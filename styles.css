@@ -3411,3 +3411,11 @@ button.low-opportunity-row:hover{background:rgba(100,140,180,.09)}
 .sneaky-pivot-panel .trendline-signal{display:block;margin:8px 0 5px;font-size:11px;line-height:1.4}
 .sneaky-pivot-levels>div{overflow:hidden}
 .sneaky-pivot-levels strong{overflow-wrap:anywhere}
+
+
+/* 15-minute opening-range breakout panel */
+.opening-range-panel{margin:10px 0 14px;padding:13px 14px;border:1px solid rgba(75,201,165,.22);border-radius:10px;background:rgba(17,35,39,.48)}
+.opening-range-panel h3{margin:3px 0 0;font-size:13px;color:#dce7f1}
+.opening-range-panel>p{margin:6px 0 9px;color:#9aabbd;font-size:10px;line-height:1.5}
+.opening-range-panel>small{display:block;margin-top:8px;color:#718397;font-size:8px;line-height:1.55}
+.opening-range-panel .sneaky-pivot-levels>div{border-color:#315046}
