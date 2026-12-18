@@ -131,7 +131,7 @@
                 <button class="range-button active" data-range="1d" type="button">
                   1D
                 </button>
-                <button class="range-button" data-range="5d" type="button">
+                <button class="range-button" data-range="15m" type="button">\n                  15m\n                </button>\n                <button class="range-button" data-range="5d" type="button">
                   5D
                 </button>
                 <button class="range-button" data-range="1mo" type="button">
@@ -184,6 +184,14 @@
               <p id="sneaky-pivot-detail">Wait for the first 15 minutes, then watch for a false breakdown below the previous day low and a reclaim.</p>
               <div class="sneaky-pivot-levels" id="sneaky-pivot-levels"><span class="sneaky-level-note">Previous-session levels will appear on 5D / 1M charts.</span></div>
               <small>Video-derived rules: wait through the first 15 minutes; require a sweep below the previous day low and a candle close back above it; use the sweep candle high as the trigger and its low as invalidation. Prior day high is a reference target. Uses selected chart bars; 5D gives the clearest view. Not a trade recommendation.</small>
+            </section>
+
+            <section class="opening-range-panel" aria-label="15-minute opening range breakout analysis">
+              <div class="trendline-heading"><div><div class="panel-kicker">INTRADAY BREAKOUT STRATEGY</div><h3>15-minute opening range</h3></div><span class="analysis-tag">9:30–9:45 AM ET</span></div>
+              <strong class="trendline-signal wait" id="opening-range-status">Calculating opening range…</strong>
+              <p id="opening-range-detail">Mark the first 15 minutes of regular trading. Wait for a later candle to close outside the range before considering a breakout.</p>
+              <div class="sneaky-pivot-levels" id="opening-range-levels"><span class="sneaky-level-note">Opening-range levels will appear when intraday data is available.</span></div>
+              <small>Video-derived method: mark the opening 15-minute high and low; a close above the high is a bullish breakout, while a close below the low is bearish. The opposite boundary is shown as a structural stop reference. No fixed target or win rate is assumed.</small>
             </section>
             <div class="chart-legend">
               <span><i class="legend-line"></i> Price</span><span><i class="legend-open"></i> Market open <strong>9:30 AM ET</strong></span><span class="chart-source" id="chart-source">Historical intraday data</span>
