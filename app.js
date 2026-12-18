@@ -1398,7 +1398,7 @@
       const minute = getEtParts(bar.timestamp).minuteOfDay;
       return minute >= 570 && minute < 585;
     });
-    if (openingBars.length < 2) return {
+    if (openingBars.length < 3 || getEtParts(openingBars[openingBars.length - 1].timestamp).minuteOfDay < 580) return {
       status: 'Building the 15-minute opening range',
       detail: 'Waiting for the full 9:30–9:45 AM Eastern opening window. No breakout is evaluated before the range is complete.',
       sessionKey: sessionKey
