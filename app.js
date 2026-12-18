@@ -1547,7 +1547,7 @@
               detail: state.sneakyPivotError || 'Waiting for five-minute intraday history. The opening-range scanner needs five-minute candles.'
             },
         trendlines: bars && bars.length >= 2 ? detectTrendlines(bars) : null,
-        openingMarkers: state.chartLines.marketOpen !== false && bars ? findOpeningMarkers(bars) : []
+        openingMarkers: bars ? findOpeningMarkers(bars) : []
       };
     }
     const sneakyPivot = state.chartAnalysis.sneakyPivot;
@@ -1597,7 +1597,7 @@
     }
 
     ctx.save(); ctx.beginPath(); ctx.rect(pad.left, pad.top, plotWidth, plotHeight); ctx.clip();
-    state.chartAnalysis.openingMarkers.filter(function (marker) { return marker.index >= visibleStart && marker.index <= visibleEnd; }).forEach(function (marker, index) {
+    (state.chartLines.marketOpen !== false ? state.chartAnalysis.openingMarkers : []).filter(function (marker) { return marker.index >= visibleStart && marker.index <= visibleEnd; }).forEach(function (marker, index) {
       const markerX = x(marker.index);
       ctx.save(); ctx.setLineDash([3, 5]); ctx.strokeStyle = 'rgba(241,185,110,.43)';
       ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(markerX, pad.top);
