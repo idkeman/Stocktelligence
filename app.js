@@ -25,7 +25,7 @@
   const state = {
     selected: 'AAPL', range: '1d', watchlist: loadWatchlist(),
     quotes: Object.create(null), quoteErrors: Object.create(null), tickerPulseSymbols: loadTickerPulseSymbols(),
-    chartBars: [], chartMeta: null, spikeSamples: [], plummetSamples: [],
+    chartBars: [], chartMeta: null, sneakyPivotBars: [], spikeSamples: [], plummetSamples: [],
     spikeCache: Object.create(null), spikePromises: Object.create(null), longTermCache: Object.create(null), longTermPromises: Object.create(null), chartToken: 0, searchToken: 0,
     searchTimer: null, refreshTimer: null, chartRefreshTimer: null, spikeRefreshTimer: null, longTermRefreshTimer: null, toastTimer: null,
     quoteRefreshInFlight: false,
@@ -1189,6 +1189,16 @@
       if (token !== state.chartToken) return;
       state.chartMeta = payload.meta;
       state.chartBars = prepareChartBars(payload.bars, state.range);
+      state.sneakyPivotBars = state.range === '5d' ? state.chartBars : [];
+      if (state.range !== '5d') {
+        try {
+          const setupPayload = await getChart(state.selected, '5d', '5m');
+          if (token !== state.chartToken) return;
+          state.sneakyPivotBars = prepareChartBars(setupPayload.bars, '5d');
+        } catch (setupError) {
+          state.sneakyPivotBars = [];
+        }
+      }
       $('#chart-source').textContent = config.label;
       $('#chart-loading').hidden = true;
       if (!state.chartBars.length) {
@@ -1424,7 +1434,7 @@
     ctx.strokeStyle = lineColor; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke();
 
     const trendlines = detectTrendlines(bars);
-    const sneakyPivot = analyzeSneakyPivot(bars);
+    const sneakyPivot = analyzeSneakyPivot(state.sneakyPivotBars && state.sneakyPivotBars.length ? state.sneakyPivotBars : bars);
     renderSneakyPivot(sneakyPivot);
     renderTrendlineAnalysis(trendlines);
     [trendlines.support, trendlines.resistance].filter(Boolean).forEach(function (trendline, lineIndex) {
