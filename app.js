@@ -2195,7 +2195,7 @@
     const sincePurchase = value != null && purchase != null ? value - purchase : null;
     $('#portfolio-purchase-change').textContent = sincePurchase == null ? 'Enter account value from purchase date' : (sincePurchase >= 0 ? '+' : '−') + currency(Math.abs(sincePurchase)) + ' since purchase';
     $('#portfolio-purchase-change').className = sincePurchase == null ? '' : (sincePurchase >= 0 ? 'change-up' : 'change-down');
-    $('#portfolio-account-captured').textContent = account && account.source === 'Investopedia' && account.capturedAt ? 'Synced from Investopedia ' + new Date(account.capturedAt).toLocaleString() : account && account.capturedAt ? 'Snapshot captured ' + new Date(account.capturedAt).toLocaleString() : 'Account details are read from the uploaded file';
+    $('#portfolio-account-captured').textContent = account && account.capturedAt ? 'Snapshot captured ' + new Date(account.capturedAt).toLocaleString() : 'Account details are read from the uploaded file';
   }
 
   function renderPortfolio() {
