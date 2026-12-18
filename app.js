@@ -21,7 +21,7 @@
   };
   const $ = function (selector) { return document.querySelector(selector); };
   const state = {
-    selected: 'AAPL', range: '1d', watchlist: loadWatchlist(),
+    selected: 'AAPL', range: '1d', chartType: loadChartType(), chartLines: loadChartLines(), watchlist: loadWatchlist(),
     quotes: Object.create(null), quoteErrors: Object.create(null), tickerPulseSymbols: loadTickerPulseSymbols(),
     chartBars: [], chartMeta: null, sneakyPivotBars: [], sneakyPivotError: null, spikeSamples: [], plummetSamples: [],
     spikeCache: Object.create(null), spikePromises: Object.create(null), longTermCache: Object.create(null), longTermPromises: Object.create(null), chartToken: 0, searchToken: 0,
@@ -34,6 +34,34 @@
     marketCatalysts: [], marketCatalystUpdatedAt: 0, marketCatalystError: '', marketCatalystInFlight: false, marketCatalystTimer: null, marketPulseSymbols: loadMarketPulseSymbols(),
     portfolioHoldings: loadPortfolioHoldings(), portfolioImportName: '', portfolioRefreshInFlight: false, portfolioAccount: loadPortfolioAccount(), portfolioAccountAtPurchase: loadPortfolioAccountAtPurchase()
   };
+
+
+  const DEFAULT_CHART_LINES = { price: true, support: true, resistance: true, previous: true, opening: true, marketOpen: true, sweep: true };
+  function loadChartType() {
+    try { return localStorage.getItem('stocktelligence-chart-type') === 'candles' ? 'candles' : 'line'; }
+    catch (error) { return 'line'; }
+  }
+  function loadChartLines() {
+    try {
+      const saved = JSON.parse(localStorage.getItem('stocktelligence-chart-lines') || 'null');
+      return Object.assign({}, DEFAULT_CHART_LINES, saved && typeof saved === 'object' ? saved : {});
+    } catch (error) { return Object.assign({}, DEFAULT_CHART_LINES); }
+  }
+  function saveChartPreferences() {
+    try {
+      localStorage.setItem('stocktelligence-chart-type', state.chartType);
+      localStorage.setItem('stocktelligence-chart-lines', JSON.stringify(state.chartLines));
+    } catch (error) { console.warn('Could not save chart preferences:', error); }
+  }
+  function syncChartControls() {
+    document.querySelectorAll('[data-chart-type]').forEach(function (button) {
+      button.classList.toggle('active', button.dataset.chartType === state.chartType);
+      button.setAttribute('aria-pressed', button.dataset.chartType === state.chartType ? 'true' : 'false');
+    });
+    document.querySelectorAll('[data-chart-line]').forEach(function (input) {
+      input.checked = state.chartLines[input.dataset.chartLine] !== false;
+    });
+  }
 
   function validSymbol(symbol) { return /^[A-Z][A-Z0-9.-]{0,9}$/.test(symbol); }
 
@@ -1517,7 +1545,7 @@
       ctx.fillText(formatDateLabel(bars[index].timestamp, state.range), xPos, height - 20);
     }
 
-    findOpeningMarkers(bars).forEach(function (marker, index) {
+    (state.chartLines.marketOpen !== false ? findOpeningMarkers(bars) : []).forEach(function (marker, index) {
       const markerX = x(marker.index);
       ctx.save(); ctx.setLineDash([3, 5]); ctx.strokeStyle = 'rgba(241,185,110,.43)';
       ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(markerX, pad.top);
@@ -1533,20 +1561,35 @@
 
     const positive = bars[bars.length - 1].close >= bars[0].open;
     const lineColor = positive ? '#42d6a2' : '#ff7a83';
-    const fill = ctx.createLinearGradient(0, pad.top, 0, pad.top + plotHeight);
-    fill.addColorStop(0, positive ? 'rgba(57,214,160,.20)' : 'rgba(255,114,125,.18)');
-    fill.addColorStop(1, 'rgba(15,25,35,0)');
-    ctx.beginPath();
-    bars.forEach(function (bar, index) { if (index === 0) ctx.moveTo(x(index), y(bar.close)); else ctx.lineTo(x(index), y(bar.close)); });
-    ctx.lineTo(x(bars.length - 1), pad.top + plotHeight); ctx.lineTo(x(0), pad.top + plotHeight);
-    ctx.closePath(); ctx.fillStyle = fill; ctx.fill();
-    ctx.beginPath();
-    bars.forEach(function (bar, index) { if (index === 0) ctx.moveTo(x(index), y(bar.close)); else ctx.lineTo(x(index), y(bar.close)); });
-    ctx.strokeStyle = lineColor; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke();
+    if (state.chartType === 'candles') {
+      const candleWidth = Math.max(2, Math.min(12, plotWidth / bars.length * .68));
+      bars.forEach(function (bar, index) {
+        const center = x(index), openY = y(bar.open), closeY = y(bar.close);
+        const rising = bar.close >= bar.open;
+        const color = rising ? '#42d6a2' : '#ff7a83';
+        ctx.save(); ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(center, y(bar.high)); ctx.lineTo(center, y(bar.low)); ctx.stroke();
+        const bodyTop = Math.min(openY, closeY);
+        const bodyHeight = Math.max(1, Math.abs(closeY - openY));
+        ctx.fillRect(center - candleWidth / 2, bodyTop, candleWidth, bodyHeight);
+        ctx.restore();
+      });
+    } else if (state.chartLines.price !== false) {
+      const fill = ctx.createLinearGradient(0, pad.top, 0, pad.top + plotHeight);
+      fill.addColorStop(0, positive ? 'rgba(57,214,160,.20)' : 'rgba(255,114,125,.18)');
+      fill.addColorStop(1, 'rgba(15,25,35,0)');
+      ctx.beginPath();
+      bars.forEach(function (bar, index) { if (index === 0) ctx.moveTo(x(index), y(bar.close)); else ctx.lineTo(x(index), y(bar.close)); });
+      ctx.lineTo(x(bars.length - 1), pad.top + plotHeight); ctx.lineTo(x(0), pad.top + plotHeight);
+      ctx.closePath(); ctx.fillStyle = fill; ctx.fill();
+      ctx.beginPath();
+      bars.forEach(function (bar, index) { if (index === 0) ctx.moveTo(x(index), y(bar.close)); else ctx.lineTo(x(index), y(bar.close)); });
+      ctx.strokeStyle = lineColor; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke();
+    }
 
     const trendlines = detectTrendlines(bars);
     renderTrendlineAnalysis(trendlines);
-    [trendlines.support, trendlines.resistance].filter(Boolean).forEach(function (trendline, lineIndex) {
+    [state.chartLines.support !== false ? trendlines.support : null, state.chartLines.resistance !== false ? trendlines.resistance : null].filter(Boolean).forEach(function (trendline, lineIndex) {
       const start = Math.max(0, trendline.startIndex);
       const end = bars.length - 1;
       ctx.save();
@@ -1566,22 +1609,24 @@
       ctx.restore();
     });
 
-    if(Number.isFinite(sneakyPivot.previousHigh)&&Number.isFinite(sneakyPivot.previousLow)){
+    if(state.chartLines.previous !== false && Number.isFinite(sneakyPivot.previousHigh)&&Number.isFinite(sneakyPivot.previousLow)){
       [{value:sneakyPivot.previousHigh,label:'PREV HIGH'},{value:sneakyPivot.previousLow,label:'PREV LOW'}].forEach(function(level){
         const yy=y(level.value);ctx.save();ctx.strokeStyle='#b879ef';ctx.lineWidth=1.2;ctx.setLineDash([5,4]);ctx.beginPath();ctx.moveTo(pad.left,yy);ctx.lineTo(width-pad.right,yy);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#c99bf2';ctx.font='8px system-ui';ctx.textAlign='right';ctx.fillText(level.label,width-pad.right-3,yy-4);ctx.restore();
       });
-      if(sneakyPivot.sweep){let si=0;for(let k=1;k<bars.length;k+=1){if(Math.abs(bars[k].timestamp-sneakyPivot.sweep.timestamp)<Math.abs(bars[si].timestamp-sneakyPivot.sweep.timestamp))si=k;}if(Math.abs(bars[si].timestamp-sneakyPivot.sweep.timestamp)<30*60*1000){ctx.save();ctx.strokeStyle='#f1c46e';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x(si),y(sneakyPivot.direction==='bearish'?sneakyPivot.sweep.high:sneakyPivot.sweep.low),5,0,Math.PI*2);ctx.stroke();ctx.fillStyle='#f1c46e';ctx.font='8px system-ui';ctx.textAlign='left';ctx.fillText('SNEAKY',Math.min(width-pad.right-42,x(si)+7),y(sneakyPivot.direction==='bearish'?sneakyPivot.sweep.high:sneakyPivot.sweep.low)-8);ctx.restore();}}
+      if(state.chartLines.sweep !== false && sneakyPivot.sweep){let si=0;for(let k=1;k<bars.length;k+=1){if(Math.abs(bars[k].timestamp-sneakyPivot.sweep.timestamp)<Math.abs(bars[si].timestamp-sneakyPivot.sweep.timestamp))si=k;}if(Math.abs(bars[si].timestamp-sneakyPivot.sweep.timestamp)<30*60*1000){ctx.save();ctx.strokeStyle='#f1c46e';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x(si),y(sneakyPivot.direction==='bearish'?sneakyPivot.sweep.high:sneakyPivot.sweep.low),5,0,Math.PI*2);ctx.stroke();ctx.fillStyle='#f1c46e';ctx.font='8px system-ui';ctx.textAlign='left';ctx.fillText('SNEAKY',Math.min(width-pad.right-42,x(si)+7),y(sneakyPivot.direction==='bearish'?sneakyPivot.sweep.high:sneakyPivot.sweep.low)-8);ctx.restore();}}
     }
 
 
-    if (Number.isFinite(openingRange.high) && Number.isFinite(openingRange.low)) {
+    if (state.chartLines.opening !== false && Number.isFinite(openingRange.high) && Number.isFinite(openingRange.low)) {
       [{value:openingRange.high,label:'OR HIGH'},{value:openingRange.low,label:'OR LOW'}].forEach(function(level,index){
         const yy=y(level.value);ctx.save();ctx.strokeStyle=index===0?'#4fc9a5':'#e6a45f';ctx.lineWidth=1.5;ctx.setLineDash([6,4]);ctx.beginPath();ctx.moveTo(pad.left,yy);ctx.lineTo(width-pad.right,yy);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=index===0?'#69dfba':'#f0b77a';ctx.font='8px system-ui';ctx.textAlign='right';ctx.fillText(level.label,width-pad.right-3,yy-4);ctx.restore();
       });
     }
 
     const last = bars[bars.length - 1];
-    ctx.beginPath(); ctx.arc(x(bars.length - 1), y(last.close), 3.5, 0, Math.PI * 2); ctx.fillStyle = lineColor; ctx.fill();
+    if (state.chartType === 'line' && state.chartLines.price !== false) {
+      ctx.beginPath(); ctx.arc(x(bars.length - 1), y(last.close), 3.5, 0, Math.PI * 2); ctx.fillStyle = lineColor; ctx.fill();
+    }
     if (state.hoverIndex != null && bars[state.hoverIndex]) {
       const bar = bars[state.hoverIndex]; const hoverX = x(state.hoverIndex); const hoverY = y(bar.close);
       ctx.save(); ctx.setLineDash([3, 4]); ctx.strokeStyle = 'rgba(205,220,232,.38)';
@@ -2523,6 +2568,19 @@
   function bindEvents() {
     setupSidebarResize();
     setupIntradayResizePersistence();
+    syncChartControls();
+    document.querySelectorAll('[data-chart-type]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        state.chartType = button.dataset.chartType === 'candles' ? 'candles' : 'line';
+        saveChartPreferences(); syncChartControls(); drawChart();
+      });
+    });
+    document.querySelectorAll('[data-chart-line]').forEach(function (input) {
+      input.addEventListener('change', function () {
+        state.chartLines[input.dataset.chartLine] = input.checked;
+        saveChartPreferences(); drawChart();
+      });
+    });
     renderPortfolio();
     const portfolioFileInput = $('#portfolio-file');
     $('#portfolio-choose-file').addEventListener('click', function () { portfolioFileInput.click(); });
