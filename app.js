@@ -2,9 +2,6 @@
 
 (function () {
   const API_ROOT = 'https://proxy.cors.dev/https://query1.finance.yahoo.com';
-  const SUPABASE_URL = 'https://dkwmkvruzebnqlmvwzhy.supabase.co';
-  const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_Tur9X4MaQjH__4DnEtwAAQ_Xy9xVl5P';
-  const INVESTOPEDIA_FUNCTION_URL = SUPABASE_URL + '/functions/v1/investopedia-portfolio';
   const MARKET_TZ = 'America/New_York';
   const DEFAULT_WATCHLIST = ['AAPL', 'MSFT', 'NVDA', 'TSLA', 'AMZN', 'GOOGL'];
   const RANGES = {
