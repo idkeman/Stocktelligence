@@ -1549,11 +1549,12 @@
         trendlines: bars && bars.length >= 2 ? detectTrendlines(bars) : null,
         openingMarkers: bars ? findOpeningMarkers(bars) : []
       };
+      renderSneakyPivot(state.chartAnalysis.sneakyPivot, state.sneakyPivotError);
+      renderOpeningRange(state.chartAnalysis.openingRange);
+      if (state.chartAnalysis.trendlines) renderTrendlineAnalysis(state.chartAnalysis.trendlines);
     }
     const sneakyPivot = state.chartAnalysis.sneakyPivot;
     const openingRange = state.chartAnalysis.openingRange;
-    renderSneakyPivot(sneakyPivot,state.sneakyPivotError);
-    renderOpeningRange(openingRange);
     if (!bars || bars.length < 2) {
       ctx.fillStyle = '#8191a3'; ctx.font = '11px system-ui'; ctx.textAlign = 'center';
       ctx.fillText('Price history will appear here when data is available.', width / 2, height / 2);
@@ -1649,7 +1650,6 @@
     }
 
     const trendlines = state.chartAnalysis.trendlines;
-    renderTrendlineAnalysis(trendlines);
     [state.chartLines.support !== false ? trendlines.support : null, state.chartLines.resistance !== false ? trendlines.resistance : null].filter(Boolean).forEach(function (trendline, lineIndex) {
       const start = Math.max(0, trendline.startIndex);
       const end = bars.length - 1;
