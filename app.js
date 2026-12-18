@@ -250,9 +250,10 @@
       // Keep one connection available for chart-priority requests. Without
       // this reservation, three slow scanners can occupy every slot before
       // the selected chart is even queued.
-      const chartWaiting = requestQueue.some(function (item) { return item.priority >= 50; });
       const nextIndex = requestQueue.findIndex(function (item) {
         if (activeRequests >= MAX_CONCURRENT_REQUESTS) return false;
+        // Background work may use at most two of the three connections.
+        // The third remains available for the selected chart/indicator data.
         if (item.priority < 50 && activeRequests >= MAX_CONCURRENT_REQUESTS - 1) return false;
         return true;
       });
@@ -263,9 +264,6 @@
         activeRequests -= 1;
         drainRequestQueue();
       });
-      // If a chart request is waiting, always continue looking for it rather
-      // than filling the remaining slot with another background request.
-      if (chartWaiting && activeRequests >= MAX_CONCURRENT_REQUESTS) return;
     }
   }
 
