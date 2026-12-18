@@ -945,7 +945,7 @@
           Number.isFinite(item.volume) && item.volume >= 100000;
       }).sort(function (a, b) {
         return a.position - b.position || b.volume - a.volume;
-      }).slice(0, 24);
+      }).slice(0, 12);
 
       const analyzed = await Promise.allSettled(candidates.map(async function (candidate) {
         const payload = await getChart(candidate.symbol, '1mo', '5m');
@@ -2851,9 +2851,17 @@
   }
 
   function startClock() {
-    updateMarketClock(null);
-    renderTimingOutlook();
-    setInterval(function () { updateMarketClock(null); renderTimingOutlook(); }, 1000);
+    let lastOutlookMinute = -1;
+    function tick() {
+      updateMarketClock(null);
+      const currentMinute = Math.floor(Date.now() / 60000);
+      if (currentMinute !== lastOutlookMinute) {
+        lastOutlookMinute = currentMinute;
+        renderTimingOutlook();
+      }
+    }
+    tick();
+    setInterval(tick, 1000);
   }
 
   function runBackgroundTask(label, task) {
@@ -2911,8 +2919,8 @@
     startRefreshTimers();
 
     const startupTasks = await Promise.allSettled([
-      refreshQuotes(),
       loadSelectedInstrument(),
+      refreshQuotes(),
       refreshSpikePatterns(),
       loadMarketFluctuationLeaders(true)
     ]);
