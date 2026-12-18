@@ -25,7 +25,7 @@
   const state = {
     selected: 'AAPL', range: '1d', watchlist: loadWatchlist(),
     quotes: Object.create(null), quoteErrors: Object.create(null), tickerPulseSymbols: loadTickerPulseSymbols(),
-    chartBars: [], chartMeta: null, sneakyPivotBars: [], spikeSamples: [], plummetSamples: [],
+    chartBars: [], chartMeta: null, sneakyPivotBars: [], sneakyPivotError: null, spikeSamples: [], plummetSamples: [],
     spikeCache: Object.create(null), spikePromises: Object.create(null), longTermCache: Object.create(null), longTermPromises: Object.create(null), chartToken: 0, searchToken: 0,
     searchTimer: null, refreshTimer: null, chartRefreshTimer: null, spikeRefreshTimer: null, longTermRefreshTimer: null, toastTimer: null,
     quoteRefreshInFlight: false,
@@ -1178,40 +1178,30 @@
   }
 
   async function loadChart() {
-    const token = ++state.chartToken;
-    const config = RANGES[state.range];
-    $('#chart-loading').hidden = false;
-    $('#chart-loading').innerHTML = '<span class="loader"></span><span>Loading ' + escapeHtml(config.label) + '…</span>';
-    state.hoverIndex = null;
-    $('#chart-tooltip').hidden = true;
+    const token=++state.chartToken,config=RANGES[state.range];
+    $('#chart-loading').hidden=false;
+    $('#chart-loading').innerHTML='<span class="loader"></span><span>Loading '+escapeHtml(config.label)+'…</span>';
+    state.hoverIndex=null;$('#chart-tooltip').hidden=true;
+    state.sneakyPivotError=null;state.sneakyPivotBars=[];
     try {
-      const payload = await getChart(state.selected, config.range, config.interval);
-      if (token !== state.chartToken) return;
-      state.chartMeta = payload.meta;
-      state.chartBars = prepareChartBars(payload.bars, state.range);
-      state.sneakyPivotBars = state.range === '5d' ? state.chartBars : [];
-      if (state.range !== '5d') {
-        try {
-          const setupPayload = await getChart(state.selected, '5d', '5m');
-          if (token !== state.chartToken) return;
-          state.sneakyPivotBars = prepareChartBars(setupPayload.bars, '5d');
-        } catch (setupError) {
-          state.sneakyPivotBars = [];
-        }
+      const payload=await getChart(state.selected,config.range,config.interval);
+      if(token!==state.chartToken)return;
+      state.chartMeta=payload.meta;state.chartBars=prepareChartBars(payload.bars,state.range);
+      try {
+        const setupPayload=state.range==='5d'?payload:await getChart(state.selected,'5d','5m');
+        if(token!==state.chartToken)return;
+        state.sneakyPivotBars=prepareChartBars(setupPayload.bars,'5d');
+        if(state.sneakyPivotBars.length<20)state.sneakyPivotError='The market-data feed returned only '+state.sneakyPivotBars.length+' usable five-minute bars. The scanner needs at least 20 bars across two regular sessions.';
+      } catch(setupError) {
+        state.sneakyPivotError='Five-day setup data request failed: '+(setupError.message||'Unknown market-data error');
       }
-      $('#chart-source').textContent = config.label;
-      $('#chart-loading').hidden = true;
-      if (!state.chartBars.length) {
-        $('#chart-loading').hidden = false;
-        $('#chart-loading').innerHTML = '<span>No trading bars were returned for this range.</span>';
-      }
-      drawChart();
-      updateMarketClock(payload.meta);
-    } catch (error) {
-      if (token !== state.chartToken) return;
-      state.chartBars = [];
-      $('#chart-loading').hidden = false;
-      $('#chart-loading').innerHTML = '<span>' + escapeHtml(error.message || 'Could not load chart data.') + '</span>';
+      $('#chart-source').textContent=config.label;$('#chart-loading').hidden=true;
+      if(!state.chartBars.length){$('#chart-loading').hidden=false;$('#chart-loading').innerHTML='<span>No trading bars were returned for this range.</span>';}
+      drawChart();updateMarketClock(payload.meta);
+    } catch(error) {
+      if(token!==state.chartToken)return;
+      state.chartBars=[];state.sneakyPivotBars=[];state.sneakyPivotError=error.message||'Could not load chart data.';
+      $('#chart-loading').hidden=false;$('#chart-loading').innerHTML='<span>'+escapeHtml(error.message||'Could not load chart data.')+'</span>';
       drawChart();
     }
   }
@@ -1329,35 +1319,60 @@
   }
 
   function analyzeSneakyPivot(bars) {
-    if (!bars || bars.length < 30) return { status:'Need more intraday history', detail:'Switch to 5D or 1M so the scanner can compare sessions.', ready:false };
+    if (!Array.isArray(bars) || bars.length < 20) return { status:'Intraday history unavailable', detail:'The five-day market-data request returned too few usable bars. Try Refresh, or check whether the market-data provider is reachable.', ready:false };
     const sessions=new Map();
-    bars.forEach(function(bar){if(!isRegularBar(bar))return;const key=getEtParts(bar.timestamp).dayKey;if(!sessions.has(key))sessions.set(key,[]);sessions.get(key).push(bar);});
+    bars.filter(function(bar){return bar && Number.isFinite(bar.timestamp) && Number.isFinite(bar.high) && Number.isFinite(bar.low) && Number.isFinite(bar.close) && isRegularBar(bar);})
+      .sort(function(a,b){return a.timestamp-b.timestamp;})
+      .forEach(function(bar){const key=getEtParts(bar.timestamp).dayKey;if(!sessions.has(key))sessions.set(key,[]);sessions.get(key).push(bar);});
     const keys=Array.from(sessions.keys()).sort();
-    if(keys.length<2)return {status:'Previous session unavailable',detail:'Load 5D or 1M history. The setup needs the previous session high and low.',ready:false};
-    const today=sessions.get(keys[keys.length-1]).slice().sort(function(a,b){return a.timestamp-b.timestamp;});
-    const prior=sessions.get(keys[keys.length-2]);
-    if(!today||today.length<4||!prior||!prior.length)return {status:'Waiting for intraday bars',detail:'Not enough regular-session bars to evaluate the opening window.',ready:false};
+    if(keys.length<2)return {status:'Waiting for two complete sessions',detail:'The feed has not supplied enough regular-session history to calculate previous-day levels.',ready:false,barCount:bars.length,sessionCount:keys.length};
+    const sessionKey=keys[keys.length-1], priorKey=keys[keys.length-2];
+    const today=sessions.get(sessionKey), prior=sessions.get(priorKey);
+    if(!today||today.length<4||!prior||prior.length<4)return {status:'Insufficient session data',detail:'At least four regular-session bars are required for both the latest session and the previous session.',ready:false,barCount:bars.length,sessionCount:keys.length};
     const previousHigh=Math.max.apply(null,prior.map(function(b){return b.high;}));
     const previousLow=Math.min.apply(null,prior.map(function(b){return b.low;}));
     const first15Complete=today.some(function(b){return getEtParts(b.timestamp).minuteOfDay>=585;});
-    if(!first15Complete)return {status:'Wait for the first 15 minutes',detail:'The setup waits for the opening 15-minute window to pass before looking for a liquidity sweep.',previousHigh:previousHigh,previousLow:previousLow,ready:true};
+    if(!first15Complete)return {status:'Wait for the first 15 minutes',detail:'The latest session has not produced a bar at or after 9:45 AM Eastern. No setup is evaluated before the opening filter completes.',previousHigh:previousHigh,previousLow:previousLow,sessionKey:sessionKey,priorKey:priorKey,ready:true};
     const afterOpen=today.filter(function(b){return getEtParts(b.timestamp).minuteOfDay>=585;});
-    let sweep=null;
-    for(let i=0;i<afterOpen.length;i+=1){const b=afterOpen[i];if(b.low<previousLow&&b.close>previousLow){sweep=b;break;}}
-    if(!sweep){const pierced=afterOpen.some(function(b){return b.low<previousLow;});return {status:pierced?'Breakdown — no reclaim yet':'Waiting for a downside sweep',detail:pierced?'Price traded below the previous day low but has not closed back above it. The move is unconfirmed.':'After the first 15 minutes, wait for price to dip below the previous day low and then close back above it.',previousHigh:previousHigh,previousLow:previousLow,ready:true};}
-    const sweepIndex=afterOpen.indexOf(sweep);
-    const trigger=afterOpen.slice(sweepIndex+1).find(function(b){return b.high>sweep.high;});
-    const entry=sweep.high, stop=sweep.low-Math.max(previousLow*0.0005,0.01), risk=entry-stop, reward=previousHigh-entry;
-    return {status:trigger?'Sneaky pivot confirmed · entry trigger crossed':'Sneaky candle found · wait for its high',detail:trigger?'Price swept below the previous day low, reclaimed it on a candle close, and a later bar crossed the sweep candle high. The previous day high is a reference target, not a forecast.':'A candle swept below the previous day low and closed back above it. Wait for price to break that candle’s high; the reclaim alone is not the trigger.',previousHigh:previousHigh,previousLow:previousLow,sweep:sweep,trigger:trigger||null,entry:entry,stop:stop,target:previousHigh,riskReward:risk>0?reward/risk:NaN,ready:true};
+    let sweep=null, direction=null, sweepIndex=-1;
+    for(let i=0;i<afterOpen.length;i+=1){
+      const b=afterOpen[i];
+      if(b.low<previousLow&&b.close>previousLow){sweep=b;direction='bullish';sweepIndex=i;break;}
+      if(b.high>previousHigh&&b.close<previousHigh){sweep=b;direction='bearish';sweepIndex=i;break;}
+    }
+    if(!sweep){
+      const lowPierced=afterOpen.some(function(b){return b.low<previousLow;});
+      const highPierced=afterOpen.some(function(b){return b.high>previousHigh;});
+      let status='Waiting for a sweep', detail='After 9:45 AM ET, watch for price to trade beyond either previous-day extreme and close back inside the prior range.';
+      if(lowPierced||highPierced){status='Level breached — reclaim not confirmed';detail='Price has crossed a previous-day level, but no candle has yet closed back inside the prior-day range. A wick through a level alone is not a confirmed pivot.';}
+      return {status:status,detail:detail,previousHigh:previousHigh,previousLow:previousLow,sessionKey:sessionKey,priorKey:priorKey,ready:true};
+    }
+    const later=afterOpen.slice(sweepIndex+1);
+    const trigger=direction==='bullish'
+      ? later.find(function(b){return b.high>sweep.high;})
+      : later.find(function(b){return b.low<sweep.low;});
+    const buffer=Math.max((direction==='bullish'?previousLow:previousHigh)*0.0005,0.01);
+    const entry=direction==='bullish'?sweep.high:sweep.low;
+    const stop=direction==='bullish'?sweep.low-buffer:sweep.high+buffer;
+    const target=direction==='bullish'?previousHigh:previousLow;
+    const risk=Math.abs(entry-stop), reward=direction==='bullish'?target-entry:entry-target;
+    return {status:trigger?(direction==='bullish'?'Bullish pivot confirmed':'Bearish pivot confirmed'):(direction==='bullish'?'Bullish reclaim — wait for trigger':'Bearish reclaim — wait for trigger'),
+      detail:trigger?'Price swept the previous-day '+(direction==='bullish'?'low':'high'), closed back inside the prior range, and a later bar crossed the sweep candle trigger. The prior opposite extreme is a reference target, not a forecast.':'A candle swept the previous-day '+(direction==='bullish'?'low':'high')+' and closed back inside the prior range. Wait for price to break the sweep candle '+(direction==='bullish'?'high':'low')+'; the reclaim alone is not the entry trigger.',
+      previousHigh:previousHigh,previousLow:previousLow,sessionKey:sessionKey,priorKey:priorKey,sweep:sweep,direction:direction,trigger:trigger||null,
+      entry:entry,stop:stop,target:target,riskReward:risk>0?reward/risk:NaN,ready:true};
   }
 
-  function renderSneakyPivot(a) {
+  function renderSneakyPivot(a,errorMessage) {
     const status=$('#sneaky-pivot-status'),detail=$('#sneaky-pivot-detail'),levels=$('#sneaky-pivot-levels');
     if(!status||!detail||!levels)return;
+    if(errorMessage){status.textContent='Market data unavailable';status.className='trendline-signal wait';detail.textContent=errorMessage;levels.innerHTML='<span class="sneaky-level-note">Could not calculate levels. Use Refresh to retry.</span>';return;}
     status.textContent=a.status;status.className='trendline-signal '+(a.trigger?'active':'wait');detail.textContent=a.detail;
-    if(!Number.isFinite(a.previousHigh)||!Number.isFinite(a.previousLow)){levels.innerHTML='<span class="sneaky-level-note">Previous-session levels will appear on 5D / 1M charts.</span>';return;}
+    if(!Number.isFinite(a.previousHigh)||!Number.isFinite(a.previousLow)){
+      levels.innerHTML='<span class="sneaky-level-note">'+escapeHtml((a.barCount||0)+' bars · '+(a.sessionCount||0)+' sessions received. Waiting for two valid sessions.')+'</span>';return;
+    }
     let out='<div><small>PREVIOUS DAY HIGH</small><strong>'+currency(a.previousHigh)+'</strong></div><div><small>PREVIOUS DAY LOW</small><strong>'+currency(a.previousLow)+'</strong></div>';
-    if(Number.isFinite(a.entry))out+='<div><small>ENTRY TRIGGER · SWEEP HIGH</small><strong>'+currency(a.entry)+'</strong></div><div><small>INVALIDATION · SWEEP LOW</small><strong>'+currency(a.stop)+'</strong></div><div><small>REFERENCE TARGET · PRIOR HIGH</small><strong>'+currency(a.target)+'</strong></div><div><small>THEORETICAL R:R</small><strong>'+(Number.isFinite(a.riskReward)?a.riskReward.toFixed(2)+' : 1':'—')+'</strong></div>';
+    if(a.sessionKey)out+='<div><small>SESSION ANALYZED</small><strong>'+escapeHtml(a.sessionKey)+'</strong></div>';
+    if(Number.isFinite(a.entry))out+='<div><small>'+(a.direction==='bullish'?'LONG':'SHORT')+' TRIGGER</small><strong>'+currency(a.entry)+'</strong></div><div><small>INVALIDATION</small><strong>'+currency(a.stop)+'</strong></div><div><small>REFERENCE TARGET</small><strong>'+currency(a.target)+'</strong></div><div><small>THEORETICAL R:R</small><strong>'+(Number.isFinite(a.riskReward)?a.riskReward.toFixed(2)+' : 1':'—')+'</strong></div>';
     levels.innerHTML=out;
   }
 
@@ -1373,6 +1388,8 @@
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, width, height);
     const bars = state.chartBars;
+    const sneakyPivot = analyzeSneakyPivot(state.sneakyPivotBars && state.sneakyPivotBars.length ? state.sneakyPivotBars : bars);
+    renderSneakyPivot(sneakyPivot,state.sneakyPivotError);
     if (!bars || bars.length < 2) {
       ctx.fillStyle = '#8191a3'; ctx.font = '11px system-ui'; ctx.textAlign = 'center';
       ctx.fillText('Price history will appear here when data is available.', width / 2, height / 2);
@@ -1383,6 +1400,8 @@
     const plotHeight = height - pad.top - pad.bottom;
     let min = Math.min.apply(null, bars.map(function (bar) { return Math.min(bar.low, bar.close); }));
     let max = Math.max.apply(null, bars.map(function (bar) { return Math.max(bar.high, bar.close); }));
+    if (Number.isFinite(sneakyPivot.previousHigh)) max=Math.max(max,sneakyPivot.previousHigh);
+    if (Number.isFinite(sneakyPivot.previousLow)) min=Math.min(min,sneakyPivot.previousLow);
     const spread = Math.max(max - min, max * .002, .01);
     min -= spread * .1; max += spread * .1;
     const x = function (index) { return pad.left + index / (bars.length - 1) * plotWidth; };
@@ -1434,8 +1453,6 @@
     ctx.strokeStyle = lineColor; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke();
 
     const trendlines = detectTrendlines(bars);
-    const sneakyPivot = analyzeSneakyPivot(state.sneakyPivotBars && state.sneakyPivotBars.length ? state.sneakyPivotBars : bars);
-    renderSneakyPivot(sneakyPivot);
     renderTrendlineAnalysis(trendlines);
     [trendlines.support, trendlines.resistance].filter(Boolean).forEach(function (trendline, lineIndex) {
       const start = Math.max(0, trendline.startIndex);
@@ -1461,7 +1478,7 @@
       [{value:sneakyPivot.previousHigh,label:'PREV HIGH'},{value:sneakyPivot.previousLow,label:'PREV LOW'}].forEach(function(level){
         const yy=y(level.value);ctx.save();ctx.strokeStyle='#b879ef';ctx.lineWidth=1.2;ctx.setLineDash([5,4]);ctx.beginPath();ctx.moveTo(pad.left,yy);ctx.lineTo(width-pad.right,yy);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#c99bf2';ctx.font='8px system-ui';ctx.textAlign='right';ctx.fillText(level.label,width-pad.right-3,yy-4);ctx.restore();
       });
-      if(sneakyPivot.sweep){const si=bars.indexOf(sneakyPivot.sweep);if(si>=0){ctx.save();ctx.strokeStyle='#f1c46e';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x(si),y(sneakyPivot.sweep.low),5,0,Math.PI*2);ctx.stroke();ctx.fillStyle='#f1c46e';ctx.font='8px system-ui';ctx.textAlign='left';ctx.fillText('SNEAKY',Math.min(width-pad.right-42,x(si)+7),y(sneakyPivot.sweep.low)-8);ctx.restore();}}
+      if(sneakyPivot.sweep){let si=0;for(let k=1;k<bars.length;k+=1){if(Math.abs(bars[k].timestamp-sneakyPivot.sweep.timestamp)<Math.abs(bars[si].timestamp-sneakyPivot.sweep.timestamp))si=k;}if(Math.abs(bars[si].timestamp-sneakyPivot.sweep.timestamp)<30*60*1000){ctx.save();ctx.strokeStyle='#f1c46e';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x(si),y(sneakyPivot.sweep.low),5,0,Math.PI*2);ctx.stroke();ctx.fillStyle='#f1c46e';ctx.font='8px system-ui';ctx.textAlign='left';ctx.fillText('SNEAKY',Math.min(width-pad.right-42,x(si)+7),y(sneakyPivot.sweep.low)-8);ctx.restore();}}
     }
 
     const last = bars[bars.length - 1];
