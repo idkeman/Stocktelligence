@@ -1553,7 +1553,6 @@
     const x = function (index) { return pad.left + (0.5 + (index / (bars.length - 1) - pan) * zoom) * plotWidth; };
     const y = function (value) { return pad.top + (max - value) / (max - min) * plotHeight; };
 
-    ctx.save(); ctx.beginPath(); ctx.rect(pad.left, pad.top, plotWidth, plotHeight); ctx.clip();
     ctx.font = '9px system-ui'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
     for (let i = 0; i <= 4; i += 1) {
       const value = max - (max - min) * i / 4;
@@ -1572,6 +1571,7 @@
       ctx.fillText(formatDateLabel(bars[index].timestamp, state.range), xPos, height - 20);
     }
 
+    ctx.save(); ctx.beginPath(); ctx.rect(pad.left, pad.top, plotWidth, plotHeight); ctx.clip();
     (state.chartLines.marketOpen !== false ? findOpeningMarkers(bars) : []).forEach(function (marker, index) {
       const markerX = x(marker.index);
       ctx.save(); ctx.setLineDash([3, 5]); ctx.strokeStyle = 'rgba(241,185,110,.43)';
