@@ -3435,3 +3435,9 @@ button.low-opportunity-row:hover{background:rgba(100,140,180,.09)}
 .chart-line-options label{display:flex;align-items:center;gap:7px;color:#bdcbd8;cursor:pointer}
 .chart-line-options input{accent-color:#39c9a2}
 @media(max-width:520px){.chart-display-controls{align-items:flex-start;flex-direction:column}.chart-line-options{grid-template-columns:1fr;min-width:0;width:calc(100vw - 72px)}}
+
+/* Interactive chart zoom controls */
+.chart-zoom-controls{display:flex;align-items:center;gap:6px}
+.chart-zoom-level{min-width:42px;text-align:center;color:#dce7f1;font-size:9px;font-variant-numeric:tabular-nums}
+.chart-zoom-controls button:disabled{opacity:.4;cursor:not-allowed}
+#price-chart{touch-action:pan-y;cursor:crosshair}
