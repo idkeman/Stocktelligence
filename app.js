@@ -2700,7 +2700,42 @@
       showToast('Watchlist quotes refreshed.');
     });
     const canvas = $('#price-chart');
+    let chartPanning = false;
+    let panStartX = 0;
+    let panStartValue = 0;
+    canvas.addEventListener('contextmenu', function (event) {
+      event.preventDefault();
+    });
+    canvas.addEventListener('pointerdown', function (event) {
+      if (event.button !== 2 || state.chartBars.length < 2) return;
+      event.preventDefault();
+      chartPanning = true;
+      panStartX = event.clientX;
+      panStartValue = state.chartPan == null ? 0.5 : state.chartPan;
+      state.hoverIndex = null;
+      $('#chart-tooltip').hidden = true;
+      canvas.style.cursor = 'grabbing';
+    });
+    window.addEventListener('pointermove', function (event) {
+      if (!chartPanning) return;
+      const rect = canvas.getBoundingClientRect();
+      const plotWidth = Math.max(1, rect.width - 72);
+      const zoom = state.chartZoom || 1;
+      const delta = (event.clientX - panStartX) / (plotWidth * zoom);
+      state.chartPan = Math.max(0.5 / zoom, Math.min(1 - 0.5 / zoom, panStartValue - delta));
+      drawChart();
+    });
+    function stopChartPanning() {
+      if (!chartPanning) return;
+      chartPanning = false;
+      canvas.style.cursor = 'crosshair';
+      saveChartZoom();
+      syncZoomControls();
+    }
+    window.addEventListener('pointerup', stopChartPanning);
+    window.addEventListener('pointercancel', stopChartPanning);
     canvas.addEventListener('mousemove', function (event) {
+      if (chartPanning) return;
       if (state.chartBars.length < 2) return;
       const rect = canvas.getBoundingClientRect();
       const leftPad = 57; const rightPad = 15;
