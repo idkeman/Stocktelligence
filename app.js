@@ -23,7 +23,7 @@
   const $ = function (selector) { return document.querySelector(selector); };
   const state = {
     selected: 'AAPL', range: '1d', chartType: loadChartType(), chartLines: loadChartLines(), watchlist: loadWatchlist(),
-    quotes: Object.create(null), quoteErrors: Object.create(null), tickerPulseSymbols: loadTickerPulseSymbols(),
+    chartZoom: loadChartZoom(), chartPan: 0.5, quotes: Object.create(null), quoteErrors: Object.create(null), tickerPulseSymbols: loadTickerPulseSymbols(),
     chartBars: [], chartMeta: null, sneakyPivotBars: [], sneakyPivotError: null, spikeSamples: [], plummetSamples: [],
     spikeCache: Object.create(null), spikePromises: Object.create(null), longTermCache: Object.create(null), longTermPromises: Object.create(null), chartToken: 0, searchToken: 0,
     searchTimer: null, refreshTimer: null, chartRefreshTimer: null, spikeRefreshTimer: null, longTermRefreshTimer: null, toastTimer: null,
@@ -61,6 +61,29 @@
     document.querySelectorAll('[data-chart-line]').forEach(function (input) {
       input.checked = state.chartLines[input.dataset.chartLine] !== false;
     });
+  }
+
+  function loadChartZoom() {
+    try { const value = Number(localStorage.getItem('stocktelligence-chart-zoom')); return Number.isFinite(value) ? Math.max(1, Math.min(12, value)) : 1; }
+    catch (error) { return 1; }
+  }
+  function saveChartZoom() {
+    try { localStorage.setItem('stocktelligence-chart-zoom', String(state.chartZoom)); } catch (error) { /* Session-only fallback. */ }
+  }
+  function setChartZoom(nextZoom) {
+    const previous = state.chartZoom || 1;
+    state.chartZoom = Math.max(1, Math.min(12, nextZoom));
+    if (state.chartZoom === 1) state.chartPan = 0.5;
+    else state.chartPan = Math.max(0.5 / state.chartZoom, Math.min(1 - 0.5 / state.chartZoom, state.chartPan));
+    saveChartZoom(); syncZoomControls(); drawChart();
+  }
+  function syncZoomControls() {
+    const label = $('#chart-zoom-level');
+    if (label) label.textContent = Math.round((state.chartZoom || 1) * 100) + '%';
+    const out = $('#chart-zoom-out');
+    if (out) out.disabled = (state.chartZoom || 1) <= 1;
+    const reset = $('#chart-zoom-reset');
+    if (reset) reset.disabled = (state.chartZoom || 1) === 1 && state.chartPan === 0.5;
   }
 
   function validSymbol(symbol) { return /^[A-Z][A-Z0-9.-]{0,9}$/.test(symbol); }
@@ -1525,9 +1548,12 @@
     if (Number.isFinite(openingRange.low)) min=Math.min(min,openingRange.low);
     const spread = Math.max(max - min, max * .002, .01);
     min -= spread * .1; max += spread * .1;
-    const x = function (index) { return pad.left + index / (bars.length - 1) * plotWidth; };
+    const zoom = state.chartZoom || 1;
+    const pan = state.chartPan == null ? 0.5 : state.chartPan;
+    const x = function (index) { return pad.left + (0.5 + (index / (bars.length - 1) - pan) * zoom) * plotWidth; };
     const y = function (value) { return pad.top + (max - value) / (max - min) * plotHeight; };
 
+    ctx.save(); ctx.beginPath(); ctx.rect(pad.left, pad.top, plotWidth, plotHeight); ctx.clip();
     ctx.font = '9px system-ui'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
     for (let i = 0; i <= 4; i += 1) {
       const value = max - (max - min) * i / 4;
@@ -1636,6 +1662,7 @@
     if (state.chartType === 'line' && state.chartLines.price !== false) {
       ctx.beginPath(); ctx.arc(x(bars.length - 1), y(last.close), 3.5, 0, Math.PI * 2); ctx.fillStyle = lineColor; ctx.fill();
     }
+    ctx.restore();
     if (state.hoverIndex != null && bars[state.hoverIndex]) {
       const bar = bars[state.hoverIndex]; const hoverX = x(state.hoverIndex); const hoverY = y(bar.close);
       ctx.save(); ctx.setLineDash([3, 4]); ctx.strokeStyle = 'rgba(205,220,232,.38)';
@@ -2577,7 +2604,10 @@
   function bindEvents() {
     setupSidebarResize();
     setupIntradayResizePersistence();
-    syncChartControls();
+    syncChartControls(); syncZoomControls();
+    $('#chart-zoom-in').addEventListener('click', function () { setChartZoom((state.chartZoom || 1) * 1.5); });
+    $('#chart-zoom-out').addEventListener('click', function () { setChartZoom((state.chartZoom || 1) / 1.5); });
+    $('#chart-zoom-reset').addEventListener('click', function () { setChartZoom(1); });
     // Delegate chart-style clicks from the document so the control remains wired
     // even if the chart toolbar is re-rendered by a future layout update.
     document.addEventListener('click', function (event) {
@@ -2674,10 +2704,24 @@
       const leftPad = 57; const rightPad = 15;
       const chartWidth = rect.width - leftPad - rightPad;
       const localX = event.clientX - rect.left - leftPad;
+      const zoom = state.chartZoom || 1;
+      const normalized = ((localX / chartWidth - 0.5) / zoom) + (state.chartPan == null ? 0.5 : state.chartPan);
       const index = Math.max(0, Math.min(state.chartBars.length - 1,
-        Math.round(localX / chartWidth * (state.chartBars.length - 1))));
+        Math.round(normalized * (state.chartBars.length - 1))));
       state.hoverIndex = index; showChartTooltip(index); drawChart();
     });
+    canvas.addEventListener('wheel', function (event) {
+      event.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      const width = rect.width - 72;
+      const anchor = Math.max(0, Math.min(1, (event.clientX - rect.left - 57) / width));
+      const oldZoom = state.chartZoom || 1;
+      const nextZoom = Math.max(1, Math.min(12, oldZoom * (event.deltaY < 0 ? 1.2 : 1 / 1.2)));
+      const dataAtPointer = state.chartPan + (anchor - 0.5) / oldZoom;
+      state.chartZoom = nextZoom;
+      state.chartPan = nextZoom === 1 ? 0.5 : Math.max(0.5 / nextZoom, Math.min(1 - 0.5 / nextZoom, dataAtPointer - (anchor - 0.5) / nextZoom));
+      saveChartZoom(); syncZoomControls(); drawChart();
+    }, { passive: false });
     canvas.addEventListener('mouseleave', function () {
       state.hoverIndex = null; $('#chart-tooltip').hidden = true; drawChart();
     });
