@@ -1565,7 +1565,8 @@
         const yy=y(level.value);ctx.save();ctx.strokeStyle=index===0?'#4fc9a5':'#e6a45f';ctx.lineWidth=1.5;ctx.setLineDash([6,4]);ctx.beginPath();ctx.moveTo(pad.left,yy);ctx.lineTo(width-pad.right,yy);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=index===0?'#69dfba':'#f0b77a';ctx.font='8px system-ui';ctx.textAlign='right';ctx.fillText(level.label,width-pad.right-3,yy-4);ctx.restore();
       });
     }
-\n    const last = bars[bars.length - 1];
+
+    const last = bars[bars.length - 1];
     ctx.beginPath(); ctx.arc(x(bars.length - 1), y(last.close), 3.5, 0, Math.PI * 2); ctx.fillStyle = lineColor; ctx.fill();
     if (state.hoverIndex != null && bars[state.hoverIndex]) {
       const bar = bars[state.hoverIndex]; const hoverX = x(state.hoverIndex); const hoverY = y(bar.close);
