@@ -1316,10 +1316,13 @@
       (analysis.support ? 'rising support' : 'falling resistance') : '3 touches required';
   }
 
-  function analyzeSneakyPivot(bars) {
+  function analyzeSneakyPivot(bars, nowTimestamp) {
     if (!Array.isArray(bars) || bars.length < 20) return { status:'Intraday history unavailable', detail:'The five-day market-data request returned too few usable bars. Try Refresh, or check whether the market-data provider is reachable.', ready:false };
+    const now = Number.isFinite(nowTimestamp) ? nowTimestamp : Date.now();
     const sessions=new Map();
-    bars.filter(function(bar){return bar && Number.isFinite(bar.timestamp) && Number.isFinite(bar.high) && Number.isFinite(bar.low) && Number.isFinite(bar.close) && isRegularBar(bar);})
+    // The five-minute provider timestamps mark candle starts. Exclude the
+    // still-forming candle from sweeps and trigger confirmation.
+    bars.filter(function(bar){return bar && Number.isFinite(bar.timestamp) && Number.isFinite(bar.high) && Number.isFinite(bar.low) && Number.isFinite(bar.close) && bar.timestamp + 5 * 60 * 1000 <= now && isRegularBar(bar);})
       .sort(function(a,b){return a.timestamp-b.timestamp;})
       .forEach(function(bar){const key=getEtParts(bar.timestamp).dayKey;if(!sessions.has(key))sessions.set(key,[]);sessions.get(key).push(bar);});
     const keys=Array.from(sessions.keys()).sort();
@@ -1567,7 +1570,7 @@
       [{value:sneakyPivot.previousHigh,label:'PREV HIGH'},{value:sneakyPivot.previousLow,label:'PREV LOW'}].forEach(function(level){
         const yy=y(level.value);ctx.save();ctx.strokeStyle='#b879ef';ctx.lineWidth=1.2;ctx.setLineDash([5,4]);ctx.beginPath();ctx.moveTo(pad.left,yy);ctx.lineTo(width-pad.right,yy);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#c99bf2';ctx.font='8px system-ui';ctx.textAlign='right';ctx.fillText(level.label,width-pad.right-3,yy-4);ctx.restore();
       });
-      if(sneakyPivot.sweep){let si=0;for(let k=1;k<bars.length;k+=1){if(Math.abs(bars[k].timestamp-sneakyPivot.sweep.timestamp)<Math.abs(bars[si].timestamp-sneakyPivot.sweep.timestamp))si=k;}if(Math.abs(bars[si].timestamp-sneakyPivot.sweep.timestamp)<30*60*1000){ctx.save();ctx.strokeStyle='#f1c46e';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x(si),y(sneakyPivot.sweep.low),5,0,Math.PI*2);ctx.stroke();ctx.fillStyle='#f1c46e';ctx.font='8px system-ui';ctx.textAlign='left';ctx.fillText('SNEAKY',Math.min(width-pad.right-42,x(si)+7),y(sneakyPivot.sweep.low)-8);ctx.restore();}}
+      if(sneakyPivot.sweep){let si=0;for(let k=1;k<bars.length;k+=1){if(Math.abs(bars[k].timestamp-sneakyPivot.sweep.timestamp)<Math.abs(bars[si].timestamp-sneakyPivot.sweep.timestamp))si=k;}if(Math.abs(bars[si].timestamp-sneakyPivot.sweep.timestamp)<30*60*1000){ctx.save();ctx.strokeStyle='#f1c46e';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x(si),y(sneakyPivot.direction==='bearish'?sneakyPivot.sweep.high:sneakyPivot.sweep.low),5,0,Math.PI*2);ctx.stroke();ctx.fillStyle='#f1c46e';ctx.font='8px system-ui';ctx.textAlign='left';ctx.fillText('SNEAKY',Math.min(width-pad.right-42,x(si)+7),y(sneakyPivot.direction==='bearish'?sneakyPivot.sweep.high:sneakyPivot.sweep.low)-8);ctx.restore();}}
     }
 
 
