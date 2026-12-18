@@ -1489,6 +1489,7 @@
   function drawChart() {
     const canvas = $('#price-chart');
     if (!canvas) return;
+    canvas.dataset.chartType = state.chartType || 'line';
     const width = canvas.clientWidth || 600;
     const height = canvas.clientHeight || 270;
     const ratio = Math.max(1, window.devicePixelRatio || 1);
@@ -1562,16 +1563,24 @@
     const positive = bars[bars.length - 1].close >= bars[0].open;
     const lineColor = positive ? '#42d6a2' : '#ff7a83';
     if (state.chartType === 'candles') {
-      const candleWidth = Math.max(2, Math.min(12, plotWidth / bars.length * .68));
+      const candleWidth = Math.max(3, Math.min(13, plotWidth / bars.length * .82));
       bars.forEach(function (bar, index) {
-        const center = x(index), openY = y(bar.open), closeY = y(bar.close);
-        const rising = bar.close >= bar.open;
+        const center = x(index);
+        const open = Number.isFinite(bar.open) ? bar.open : bar.close;
+        const high = Number.isFinite(bar.high) ? Math.max(bar.high, open, bar.close) : Math.max(open, bar.close);
+        const low = Number.isFinite(bar.low) ? Math.min(bar.low, open, bar.close) : Math.min(open, bar.close);
+        const openY = y(open), closeY = y(bar.close);
+        const rising = bar.close >= open;
         const color = rising ? '#42d6a2' : '#ff7a83';
-        ctx.save(); ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.moveTo(center, y(bar.high)); ctx.lineTo(center, y(bar.low)); ctx.stroke();
+        ctx.save();
+        ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = Math.max(1, candleWidth * .18);
+        // Draw the full high-low wick, then a clearly visible open-close body.
+        ctx.beginPath(); ctx.moveTo(center, y(high)); ctx.lineTo(center, y(low)); ctx.stroke();
         const bodyTop = Math.min(openY, closeY);
-        const bodyHeight = Math.max(1, Math.abs(closeY - openY));
+        const bodyHeight = Math.max(2, Math.abs(closeY - openY));
         ctx.fillRect(center - candleWidth / 2, bodyTop, candleWidth, bodyHeight);
+        ctx.strokeStyle = color; ctx.lineWidth = 1;
+        ctx.strokeRect(center - candleWidth / 2, bodyTop, candleWidth, bodyHeight);
         ctx.restore();
       });
     } else if (state.chartLines.price !== false) {
@@ -2569,11 +2578,16 @@
     setupSidebarResize();
     setupIntradayResizePersistence();
     syncChartControls();
-    document.querySelectorAll('[data-chart-type]').forEach(function (button) {
-      button.addEventListener('click', function () {
-        state.chartType = button.dataset.chartType === 'candles' ? 'candles' : 'line';
-        saveChartPreferences(); syncChartControls(); drawChart();
-      });
+    // Delegate chart-style clicks from the document so the control remains wired
+    // even if the chart toolbar is re-rendered by a future layout update.
+    document.addEventListener('click', function (event) {
+      const button = event.target.closest('[data-chart-type]');
+      if (!button) return;
+      event.preventDefault();
+      state.chartType = button.dataset.chartType === 'candles' ? 'candles' : 'line';
+      saveChartPreferences();
+      syncChartControls();
+      drawChart();
     });
     document.querySelectorAll('[data-chart-line]').forEach(function (input) {
       input.addEventListener('change', function () {
