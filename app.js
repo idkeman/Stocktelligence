@@ -1318,6 +1318,39 @@
       (analysis.support ? 'rising support' : 'falling resistance') : '3 touches required';
   }
 
+  function analyzeSneakyPivot(bars) {
+    if (!bars || bars.length < 30) return { status:'Need more intraday history', detail:'Switch to 5D or 1M so the scanner can compare sessions.', ready:false };
+    const sessions=new Map();
+    bars.forEach(function(bar){if(!isRegularBar(bar))return;const key=getEtParts(bar.timestamp).dayKey;if(!sessions.has(key))sessions.set(key,[]);sessions.get(key).push(bar);});
+    const keys=Array.from(sessions.keys()).sort();
+    if(keys.length<2)return {status:'Previous session unavailable',detail:'Load 5D or 1M history. The setup needs the previous session high and low.',ready:false};
+    const today=sessions.get(keys[keys.length-1]).slice().sort(function(a,b){return a.timestamp-b.timestamp;});
+    const prior=sessions.get(keys[keys.length-2]);
+    if(!today||today.length<4||!prior||!prior.length)return {status:'Waiting for intraday bars',detail:'Not enough regular-session bars to evaluate the opening window.',ready:false};
+    const previousHigh=Math.max.apply(null,prior.map(function(b){return b.high;}));
+    const previousLow=Math.min.apply(null,prior.map(function(b){return b.low;}));
+    const first15Complete=today.some(function(b){return getEtParts(b.timestamp).minuteOfDay>=585;});
+    if(!first15Complete)return {status:'Wait for the first 15 minutes',detail:'The setup waits for the opening 15-minute window to pass before looking for a liquidity sweep.',previousHigh:previousHigh,previousLow:previousLow,ready:true};
+    const afterOpen=today.filter(function(b){return getEtParts(b.timestamp).minuteOfDay>=585;});
+    let sweep=null;
+    for(let i=0;i<afterOpen.length;i+=1){const b=afterOpen[i];if(b.low<previousLow&&b.close>previousLow){sweep=b;break;}}
+    if(!sweep){const pierced=afterOpen.some(function(b){return b.low<previousLow;});return {status:pierced?'Breakdown — no reclaim yet':'Waiting for a downside sweep',detail:pierced?'Price traded below the previous day low but has not closed back above it. The move is unconfirmed.':'After the first 15 minutes, wait for price to dip below the previous day low and then close back above it.',previousHigh:previousHigh,previousLow:previousLow,ready:true};}
+    const sweepIndex=afterOpen.indexOf(sweep);
+    const trigger=afterOpen.slice(sweepIndex+1).find(function(b){return b.high>sweep.high;});
+    const entry=sweep.high, stop=sweep.low-Math.max(previousLow*0.0005,0.01), risk=entry-stop, reward=previousHigh-entry;
+    return {status:trigger?'Sneaky pivot confirmed · entry trigger crossed':'Sneaky candle found · wait for its high',detail:trigger?'Price swept below the previous day low, reclaimed it on a candle close, and a later bar crossed the sweep candle high. The previous day high is a reference target, not a forecast.':'A candle swept below the previous day low and closed back above it. Wait for price to break that candle’s high; the reclaim alone is not the trigger.',previousHigh:previousHigh,previousLow:previousLow,sweep:sweep,trigger:trigger||null,entry:entry,stop:stop,target:previousHigh,riskReward:risk>0?reward/risk:NaN,ready:true};
+  }
+
+  function renderSneakyPivot(a) {
+    const status=$('#sneaky-pivot-status'),detail=$('#sneaky-pivot-detail'),levels=$('#sneaky-pivot-levels');
+    if(!status||!detail||!levels)return;
+    status.textContent=a.status;status.className='trendline-signal '+(a.trigger?'active':'wait');detail.textContent=a.detail;
+    if(!Number.isFinite(a.previousHigh)||!Number.isFinite(a.previousLow)){levels.innerHTML='<span class="sneaky-level-note">Previous-session levels will appear on 5D / 1M charts.</span>';return;}
+    let out='<div><small>PREVIOUS DAY HIGH</small><strong>'+currency(a.previousHigh)+'</strong></div><div><small>PREVIOUS DAY LOW</small><strong>'+currency(a.previousLow)+'</strong></div>';
+    if(Number.isFinite(a.entry))out+='<div><small>ENTRY TRIGGER · SWEEP HIGH</small><strong>'+currency(a.entry)+'</strong></div><div><small>INVALIDATION · SWEEP LOW</small><strong>'+currency(a.stop)+'</strong></div><div><small>REFERENCE TARGET · PRIOR HIGH</small><strong>'+currency(a.target)+'</strong></div><div><small>THEORETICAL R:R</small><strong>'+(Number.isFinite(a.riskReward)?a.riskReward.toFixed(2)+' : 1':'—')+'</strong></div>';
+    levels.innerHTML=out;
+  }
+
   function drawChart() {
     const canvas = $('#price-chart');
     if (!canvas) return;
@@ -1391,6 +1424,8 @@
     ctx.strokeStyle = lineColor; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke();
 
     const trendlines = detectTrendlines(bars);
+    const sneakyPivot = analyzeSneakyPivot(bars);
+    renderSneakyPivot(sneakyPivot);
     renderTrendlineAnalysis(trendlines);
     [trendlines.support, trendlines.resistance].filter(Boolean).forEach(function (trendline, lineIndex) {
       const start = Math.max(0, trendline.startIndex);
@@ -1411,6 +1446,13 @@
       });
       ctx.restore();
     });
+
+    if(Number.isFinite(sneakyPivot.previousHigh)&&Number.isFinite(sneakyPivot.previousLow)){
+      [{value:sneakyPivot.previousHigh,label:'PREV HIGH'},{value:sneakyPivot.previousLow,label:'PREV LOW'}].forEach(function(level){
+        const yy=y(level.value);ctx.save();ctx.strokeStyle='#b879ef';ctx.lineWidth=1.2;ctx.setLineDash([5,4]);ctx.beginPath();ctx.moveTo(pad.left,yy);ctx.lineTo(width-pad.right,yy);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#c99bf2';ctx.font='8px system-ui';ctx.textAlign='right';ctx.fillText(level.label,width-pad.right-3,yy-4);ctx.restore();
+      });
+      if(sneakyPivot.sweep){const si=bars.indexOf(sneakyPivot.sweep);if(si>=0){ctx.save();ctx.strokeStyle='#f1c46e';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x(si),y(sneakyPivot.sweep.low),5,0,Math.PI*2);ctx.stroke();ctx.fillStyle='#f1c46e';ctx.font='8px system-ui';ctx.textAlign='left';ctx.fillText('SNEAKY',Math.min(width-pad.right-42,x(si)+7),y(sneakyPivot.sweep.low)-8);ctx.restore();}}
+    }
 
     const last = bars[bars.length - 1];
     ctx.beginPath(); ctx.arc(x(bars.length - 1), y(last.close), 3.5, 0, Math.PI * 2); ctx.fillStyle = lineColor; ctx.fill();
