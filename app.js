@@ -24,7 +24,7 @@
   const state = {
     selected: 'AAPL', range: '1d', chartType: loadChartType(), chartLines: loadChartLines(), watchlist: loadWatchlist(),
     chartZoom: loadChartZoom(), chartPan: 0.5, quotes: Object.create(null), quoteErrors: Object.create(null), tickerPulseSymbols: loadTickerPulseSymbols(),
-    chartBars: [], chartMeta: null, sneakyPivotBars: [], sneakyPivotError: null, chartAnalysis: null, chartDrawQueued: false, spikeSamples: [], plummetSamples: [],
+    chartBars: [], chartMeta: null, sneakyPivotBars: [], sneakyPivotError: null, chartAnalysis: null, chartDrawQueued: false, chartHoverQueued: false, spikeSamples: [], plummetSamples: [],
     spikeCache: Object.create(null), spikePromises: Object.create(null), longTermCache: Object.create(null), longTermPromises: Object.create(null), chartToken: 0, searchToken: 0,
     searchTimer: null, refreshTimer: null, chartRefreshTimer: null, spikeRefreshTimer: null, longTermRefreshTimer: null, toastTimer: null,
     quoteRefreshInFlight: false,
@@ -2769,7 +2769,13 @@
       const normalized = ((localX / chartWidth - 0.5) / zoom) + (state.chartPan == null ? 0.5 : state.chartPan);
       const index = Math.max(0, Math.min(state.chartBars.length - 1,
         Math.round(normalized * (state.chartBars.length - 1))));
-      state.hoverIndex = index; showChartTooltip(index); scheduleChartDraw();
+      if (state.hoverIndex === index || state.chartHoverQueued) return;
+      state.hoverIndex = index;
+      state.chartHoverQueued = true;
+      requestAnimationFrame(function () {
+        state.chartHoverQueued = false;
+        if (state.hoverIndex === index) { showChartTooltip(index); scheduleChartDraw(); }
+      });
     });
     canvas.addEventListener('wheel', function (event) {
       event.preventDefault();
