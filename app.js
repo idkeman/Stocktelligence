@@ -71,7 +71,6 @@
     try { localStorage.setItem('stocktelligence-chart-zoom', String(state.chartZoom)); } catch (error) { /* Session-only fallback. */ }
   }
   function setChartZoom(nextZoom) {
-    const previous = state.chartZoom || 1;
     state.chartZoom = Math.max(1, Math.min(12, nextZoom));
     if (state.chartZoom === 1) state.chartPan = 0.5;
     else state.chartPan = Math.max(0.5 / state.chartZoom, Math.min(1 - 0.5 / state.chartZoom, state.chartPan));
@@ -1540,16 +1539,19 @@
     const pad = { left: 57, right: 15, top: 18, bottom: 31 };
     const plotWidth = width - pad.left - pad.right;
     const plotHeight = height - pad.top - pad.bottom;
-    let min = Math.min.apply(null, bars.map(function (bar) { return Math.min(bar.low, bar.close); }));
-    let max = Math.max.apply(null, bars.map(function (bar) { return Math.max(bar.high, bar.close); }));
-    if (Number.isFinite(sneakyPivot.previousHigh)) max=Math.max(max,sneakyPivot.previousHigh);
-    if (Number.isFinite(sneakyPivot.previousLow)) min=Math.min(min,sneakyPivot.previousLow);
-    if (Number.isFinite(openingRange.high)) max=Math.max(max,openingRange.high);
-    if (Number.isFinite(openingRange.low)) min=Math.min(min,openingRange.low);
-    const spread = Math.max(max - min, max * .002, .01);
-    min -= spread * .1; max += spread * .1;
     const zoom = state.chartZoom || 1;
     const pan = state.chartPan == null ? 0.5 : state.chartPan;
+    const visibleStart = Math.max(0, Math.floor((pan - 0.5 / zoom) * (bars.length - 1)));
+    const visibleEnd = Math.min(bars.length - 1, Math.ceil((pan + 0.5 / zoom) * (bars.length - 1)));
+    const visibleBars = bars.slice(visibleStart, visibleEnd + 1);
+    let min = Math.min.apply(null, visibleBars.map(function (bar) { return Math.min(bar.low, bar.close); }));
+    let max = Math.max.apply(null, visibleBars.map(function (bar) { return Math.max(bar.high, bar.close); }));
+    if (state.chartLines.previous !== false && Number.isFinite(sneakyPivot.previousHigh)) max=Math.max(max,sneakyPivot.previousHigh);
+    if (state.chartLines.previous !== false && Number.isFinite(sneakyPivot.previousLow)) min=Math.min(min,sneakyPivot.previousLow);
+    if (state.chartLines.opening !== false && Number.isFinite(openingRange.high)) max=Math.max(max,openingRange.high);
+    if (state.chartLines.opening !== false && Number.isFinite(openingRange.low)) min=Math.min(min,openingRange.low);
+    const spread = Math.max(max - min, max * .002, .01);
+    min -= spread * .1; max += spread * .1;
     const x = function (index) { return pad.left + (0.5 + (index / (bars.length - 1) - pan) * zoom) * plotWidth; };
     const y = function (value) { return pad.top + (max - value) / (max - min) * plotHeight; };
 
@@ -1561,9 +1563,9 @@
       ctx.beginPath(); ctx.moveTo(pad.left, yPos); ctx.lineTo(width - pad.right, yPos); ctx.stroke();
       ctx.fillStyle = '#718196'; ctx.fillText(currency(value), pad.left - 9, yPos);
     }
-    const ticks = Math.min(5, bars.length);
+    const ticks = Math.min(5, visibleBars.length);
     for (let i = 0; i < ticks; i += 1) {
-      const index = Math.round(i * (bars.length - 1) / Math.max(1, ticks - 1));
+      const index = visibleStart + Math.round(i * (visibleEnd - visibleStart) / Math.max(1, ticks - 1));
       const xPos = x(index);
       ctx.strokeStyle = 'rgba(128,151,173,.08)'; ctx.beginPath();
       ctx.moveTo(xPos, pad.top); ctx.lineTo(xPos, pad.top + plotHeight); ctx.stroke();
@@ -1589,7 +1591,7 @@
     const positive = bars[bars.length - 1].close >= bars[0].open;
     const lineColor = positive ? '#42d6a2' : '#ff7a83';
     if (state.chartType === 'candles') {
-      const candleWidth = Math.max(3, Math.min(13, plotWidth / bars.length * .82));
+      const candleWidth = Math.max(3, Math.min(13, plotWidth / Math.max(1, bars.length - 1) * zoom * .72));
       bars.forEach(function (bar, index) {
         const center = x(index);
         const open = Number.isFinite(bar.open) ? bar.open : bar.close;
