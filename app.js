@@ -24,7 +24,7 @@
   const state = {
     selected: 'AAPL', range: '1d', chartType: loadChartType(), chartLines: loadChartLines(), watchlist: loadWatchlist(),
     chartZoom: loadChartZoom(), chartPan: 0.5, quotes: Object.create(null), quoteErrors: Object.create(null), tickerPulseSymbols: loadTickerPulseSymbols(),
-    chartBars: [], chartMeta: null, sneakyPivotBars: [], sneakyPivotError: null, spikeSamples: [], plummetSamples: [],
+    chartBars: [], chartMeta: null, sneakyPivotBars: [], sneakyPivotError: null, chartAnalysis: null, chartDrawQueued: false, spikeSamples: [], plummetSamples: [],
     spikeCache: Object.create(null), spikePromises: Object.create(null), longTermCache: Object.create(null), longTermPromises: Object.create(null), chartToken: 0, searchToken: 0,
     searchTimer: null, refreshTimer: null, chartRefreshTimer: null, spikeRefreshTimer: null, longTermRefreshTimer: null, toastTimer: null,
     quoteRefreshInFlight: false,
@@ -1234,11 +1234,11 @@
     try {
       const payload=await getChart(state.selected,config.range,config.interval);
       if(token!==state.chartToken)return;
-      state.chartMeta=payload.meta;state.chartBars=prepareChartBars(payload.bars,state.range);
+      state.chartMeta=payload.meta;state.chartBars=prepareChartBars(payload.bars,state.range);state.chartAnalysis=null;
       try {
         const setupPayload=state.range==='5d'?payload:await getChart(state.selected,'5d','5m');
         if(token!==state.chartToken)return;
-        state.sneakyPivotBars=prepareChartBars(setupPayload.bars,'5d');
+        state.sneakyPivotBars=prepareChartBars(setupPayload.bars,'5d');state.chartAnalysis=null;
         if(state.sneakyPivotBars.length<20)state.sneakyPivotError='The market-data feed returned only '+state.sneakyPivotBars.length+' usable five-minute bars. The scanner needs at least 20 bars across two regular sessions.';
       } catch(setupError) {
         state.sneakyPivotError='Five-day setup data request failed: '+(setupError.message||'Unknown market-data error');
@@ -1248,7 +1248,7 @@
       drawChart();updateMarketClock(payload.meta);
     } catch(error) {
       if(token!==state.chartToken)return;
-      state.chartBars=[];state.sneakyPivotBars=[];state.sneakyPivotError=error.message||'Could not load chart data.';
+      state.chartBars=[];state.sneakyPivotBars=[];state.chartAnalysis=null;state.sneakyPivotError=error.message||'Could not load chart data.';
       $('#chart-loading').hidden=false;$('#chart-loading').innerHTML='<span>'+escapeHtml(error.message||'Could not load chart data.')+'</span>';
       drawChart();
     }
@@ -1508,6 +1508,15 @@
     levels.innerHTML = out || '<span class="sneaky-level-note">Opening-range levels will appear when intraday data is available.</span>';
   }
 
+  function scheduleChartDraw() {
+    if (state.chartDrawQueued) return;
+    state.chartDrawQueued = true;
+    requestAnimationFrame(function () {
+      state.chartDrawQueued = false;
+      drawChart();
+    });
+  }
+
   function drawChart() {
     const canvas = $('#price-chart');
     if (!canvas) return;
@@ -1515,20 +1524,34 @@
     const width = canvas.clientWidth || 600;
     const height = canvas.clientHeight || 270;
     const ratio = Math.max(1, window.devicePixelRatio || 1);
-    canvas.width = Math.round(width * ratio);
-    canvas.height = Math.round(height * ratio);
+    const pixelWidth = Math.round(width * ratio);
+    const pixelHeight = Math.round(height * ratio);
+    if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+      canvas.width = pixelWidth;
+      canvas.height = pixelHeight;
+    }
     const ctx = canvas.getContext('2d');
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, width, height);
     const bars = state.chartBars;
     const setupBars = state.sneakyPivotBars && state.sneakyPivotBars.length ? state.sneakyPivotBars : bars;
-    const sneakyPivot = analyzeSneakyPivot(setupBars);
-    const openingRange = state.sneakyPivotBars && state.sneakyPivotBars.length
-      ? analyzeOpeningRange(state.sneakyPivotBars)
-      : {
-          status: state.sneakyPivotError ? 'Opening-range data unavailable' : 'Waiting for intraday data',
-          detail: state.sneakyPivotError || 'Waiting for five-minute intraday history. The opening-range scanner needs five-minute candles.'
-        };
+    if (!state.chartAnalysis || state.chartAnalysis.bars !== bars || state.chartAnalysis.setupBars !== setupBars) {
+      state.chartAnalysis = {
+        bars: bars,
+        setupBars: setupBars,
+        sneakyPivot: analyzeSneakyPivot(setupBars),
+        openingRange: state.sneakyPivotBars && state.sneakyPivotBars.length
+          ? analyzeOpeningRange(state.sneakyPivotBars)
+          : {
+              status: state.sneakyPivotError ? 'Opening-range data unavailable' : 'Waiting for intraday data',
+              detail: state.sneakyPivotError || 'Waiting for five-minute intraday history. The opening-range scanner needs five-minute candles.'
+            },
+        trendlines: bars && bars.length >= 2 ? detectTrendlines(bars) : null,
+        openingMarkers: state.chartLines.marketOpen !== false && bars ? findOpeningMarkers(bars) : []
+      };
+    }
+    const sneakyPivot = state.chartAnalysis.sneakyPivot;
+    const openingRange = state.chartAnalysis.openingRange;
     renderSneakyPivot(sneakyPivot,state.sneakyPivotError);
     renderOpeningRange(openingRange);
     if (!bars || bars.length < 2) {
@@ -1574,7 +1597,7 @@
     }
 
     ctx.save(); ctx.beginPath(); ctx.rect(pad.left, pad.top, plotWidth, plotHeight); ctx.clip();
-    (state.chartLines.marketOpen !== false ? findOpeningMarkers(bars) : []).forEach(function (marker, index) {
+    state.chartAnalysis.openingMarkers.filter(function (marker) { return marker.index >= visibleStart && marker.index <= visibleEnd; }).forEach(function (marker, index) {
       const markerX = x(marker.index);
       ctx.save(); ctx.setLineDash([3, 5]); ctx.strokeStyle = 'rgba(241,185,110,.43)';
       ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(markerX, pad.top);
@@ -1592,7 +1615,8 @@
     const lineColor = positive ? '#42d6a2' : '#ff7a83';
     if (state.chartType === 'candles') {
       const candleWidth = Math.max(3, Math.min(13, plotWidth / Math.max(1, bars.length - 1) * zoom * .72));
-      bars.forEach(function (bar, index) {
+      visibleBars.forEach(function (bar, visibleIndex) {
+        const index = visibleStart + visibleIndex;
         const center = x(index);
         const open = Number.isFinite(bar.open) ? bar.open : bar.close;
         const high = Number.isFinite(bar.high) ? Math.max(bar.high, open, bar.close) : Math.max(open, bar.close);
@@ -1616,15 +1640,15 @@
       fill.addColorStop(0, positive ? 'rgba(57,214,160,.20)' : 'rgba(255,114,125,.18)');
       fill.addColorStop(1, 'rgba(15,25,35,0)');
       ctx.beginPath();
-      bars.forEach(function (bar, index) { if (index === 0) ctx.moveTo(x(index), y(bar.close)); else ctx.lineTo(x(index), y(bar.close)); });
-      ctx.lineTo(x(bars.length - 1), pad.top + plotHeight); ctx.lineTo(x(0), pad.top + plotHeight);
+      visibleBars.forEach(function (bar, visibleIndex) { const index = visibleStart + visibleIndex; if (visibleIndex === 0) ctx.moveTo(x(index), y(bar.close)); else ctx.lineTo(x(index), y(bar.close)); });
+      ctx.lineTo(x(visibleEnd), pad.top + plotHeight); ctx.lineTo(x(visibleStart), pad.top + plotHeight);
       ctx.closePath(); ctx.fillStyle = fill; ctx.fill();
       ctx.beginPath();
-      bars.forEach(function (bar, index) { if (index === 0) ctx.moveTo(x(index), y(bar.close)); else ctx.lineTo(x(index), y(bar.close)); });
+      visibleBars.forEach(function (bar, visibleIndex) { const index = visibleStart + visibleIndex; if (visibleIndex === 0) ctx.moveTo(x(index), y(bar.close)); else ctx.lineTo(x(index), y(bar.close)); });
       ctx.strokeStyle = lineColor; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke();
     }
 
-    const trendlines = detectTrendlines(bars);
+    const trendlines = state.chartAnalysis.trendlines;
     renderTrendlineAnalysis(trendlines);
     [state.chartLines.support !== false ? trendlines.support : null, state.chartLines.resistance !== false ? trendlines.resistance : null].filter(Boolean).forEach(function (trendline, lineIndex) {
       const start = Math.max(0, trendline.startIndex);
@@ -2723,7 +2747,7 @@
       const zoom = state.chartZoom || 1;
       const delta = (event.clientX - panStartX) / (plotWidth * zoom);
       state.chartPan = Math.max(0.5 / zoom, Math.min(1 - 0.5 / zoom, panStartValue - delta));
-      drawChart();
+      scheduleChartDraw();
     });
     function stopChartPanning() {
       if (!chartPanning) return;
@@ -2745,7 +2769,7 @@
       const normalized = ((localX / chartWidth - 0.5) / zoom) + (state.chartPan == null ? 0.5 : state.chartPan);
       const index = Math.max(0, Math.min(state.chartBars.length - 1,
         Math.round(normalized * (state.chartBars.length - 1))));
-      state.hoverIndex = index; showChartTooltip(index); drawChart();
+      state.hoverIndex = index; showChartTooltip(index); scheduleChartDraw();
     });
     canvas.addEventListener('wheel', function (event) {
       event.preventDefault();
@@ -2760,7 +2784,7 @@
       saveChartZoom(); syncZoomControls(); drawChart();
     }, { passive: false });
     canvas.addEventListener('mouseleave', function () {
-      state.hoverIndex = null; $('#chart-tooltip').hidden = true; drawChart();
+      state.hoverIndex = null; $('#chart-tooltip').hidden = true; scheduleChartDraw();
     });
     document.querySelectorAll("[data-nav]").forEach(function (link) {
       link.addEventListener("click", function (event) {
