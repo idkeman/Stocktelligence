@@ -9,6 +9,7 @@
   const DEFAULT_WATCHLIST = ['AAPL', 'MSFT', 'NVDA', 'TSLA', 'AMZN', 'GOOGL'];
   const RANGES = {
     '1d': { range: '1d', interval: '1m', label: '1 day · 1-minute bars', intraday: true },
+    '15m': { range: '5d', interval: '15m', label: '5 days · 15-minute bars', intraday: true },
     '5d': { range: '5d', interval: '5m', label: '5 days · 5-minute bars', intraday: true },
     '1mo': { range: '1mo', interval: '5m', label: '1 month · 5-minute bars', intraday: true },
     '3mo': { range: '3mo', interval: '15m', label: '3 months · 15-minute bars', intraday: true },
@@ -1376,6 +1377,78 @@
     levels.innerHTML=out;
   }
 
+
+  // Opening-range breakout: the first 15 minutes of regular trading define
+  // the session high/low. A later candle must CLOSE outside that range.
+  function analyzeOpeningRange(bars) {
+    if (!Array.isArray(bars) || !bars.length) return { status: 'Intraday data unavailable', detail: 'Load five-minute intraday data to calculate the opening range.' };
+    const sessions = new Map();
+    bars.filter(function (bar) { return bar && isRegularBar(bar); })
+      .sort(function (a, b) { return a.timestamp - b.timestamp; })
+      .forEach(function (bar) {
+        const parts = getEtParts(bar.timestamp);
+        if (!sessions.has(parts.dayKey)) sessions.set(parts.dayKey, []);
+        sessions.get(parts.dayKey).push(bar);
+      });
+    const keys = Array.from(sessions.keys()).sort();
+    if (!keys.length) return { status: 'Waiting for regular session data', detail: 'No regular-session bars were returned.' };
+    const sessionKey = keys[keys.length - 1];
+    const dayBars = sessions.get(sessionKey);
+    const openingBars = dayBars.filter(function (bar) {
+      const minute = getEtParts(bar.timestamp).minuteOfDay;
+      return minute >= 570 && minute < 585;
+    });
+    if (openingBars.length < 2) return {
+      status: 'Building the 15-minute opening range',
+      detail: 'Waiting for the full 9:30–9:45 AM Eastern opening window. No breakout is evaluated before the range is complete.',
+      sessionKey: sessionKey
+    };
+    const high = Math.max.apply(null, openingBars.map(function (bar) { return bar.high; }));
+    const low = Math.min.apply(null, openingBars.map(function (bar) { return bar.low; }));
+    const laterBars = dayBars.filter(function (bar) { return getEtParts(bar.timestamp).minuteOfDay >= 585; });
+    let breakout = null;
+    for (let i = 0; i < laterBars.length; i += 1) {
+      if (laterBars[i].close > high) { breakout = { direction: 'bullish', bar: laterBars[i] }; break; }
+      if (laterBars[i].close < low) { breakout = { direction: 'bearish', bar: laterBars[i] }; break; }
+    }
+    const width = high - low;
+    if (!breakout) {
+      const latest = laterBars.length ? laterBars[laterBars.length - 1] : null;
+      const pierced = latest && (latest.high > high || latest.low < low);
+      return {
+        status: pierced ? 'Wick outside range — close confirmation needed' : 'Waiting for range breakout',
+        detail: pierced ? 'Price has wicked beyond an opening-range boundary, but the latest completed candle has not confirmed a close outside it.' : 'The opening range is set. Wait for a later candle to close above the high for a long setup or below the low for a short setup.',
+        sessionKey: sessionKey, high: high, low: low, width: width
+      };
+    }
+    const bullish = breakout.direction === 'bullish';
+    const entry = breakout.bar.close;
+    const stop = bullish ? low : high;
+    const risk = Math.abs(entry - stop);
+    return {
+      status: bullish ? 'Bullish opening-range breakout confirmed' : 'Bearish opening-range breakout confirmed',
+      detail: 'A later candle closed ' + (bullish ? 'above the opening-range high' : 'below the opening-range low') + '. The opposite range boundary is the structural stop reference; choose a profit target from a separately defined risk/reward plan.',
+      sessionKey: sessionKey, high: high, low: low, width: width,
+      direction: breakout.direction, entry: entry, stop: stop, risk: risk,
+      breakoutTime: breakout.bar.timestamp
+    };
+  }
+
+  function renderOpeningRange(a) {
+    const status = $('#opening-range-status'), detail = $('#opening-range-detail'), levels = $('#opening-range-levels');
+    if (!status || !detail || !levels) return;
+    status.textContent = a.status;
+    status.className = 'trendline-signal ' + (a.direction ? 'active' : 'wait');
+    detail.textContent = a.detail;
+    let out = '';
+    if (a.sessionKey) out += '<div><small>SESSION</small><strong>' + escapeHtml(a.sessionKey) + '</strong></div>';
+    if (Number.isFinite(a.high)) out += '<div><small>15-MIN RANGE HIGH</small><strong>' + currency(a.high) + '</strong></div>';
+    if (Number.isFinite(a.low)) out += '<div><small>15-MIN RANGE LOW</small><strong>' + currency(a.low) + '</strong></div>';
+    if (Number.isFinite(a.width)) out += '<div><small>RANGE WIDTH</small><strong>' + currency(a.width) + '</strong></div>';
+    if (Number.isFinite(a.entry)) out += '<div><small>' + (a.direction === 'bullish' ? 'LONG' : 'SHORT') + ' CLOSE / ENTRY REF</small><strong>' + currency(a.entry) + '</strong></div><div><small>OPPOSITE RANGE STOP REF</small><strong>' + currency(a.stop) + '</strong></div>';
+    levels.innerHTML = out || '<span class="sneaky-level-note">Opening-range levels will appear when intraday data is available.</span>';
+  }
+
   function drawChart() {
     const canvas = $('#price-chart');
     if (!canvas) return;
@@ -1388,8 +1461,11 @@
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, width, height);
     const bars = state.chartBars;
-    const sneakyPivot = analyzeSneakyPivot(state.sneakyPivotBars && state.sneakyPivotBars.length ? state.sneakyPivotBars : bars);
+    const setupBars = state.sneakyPivotBars && state.sneakyPivotBars.length ? state.sneakyPivotBars : bars;
+    const sneakyPivot = analyzeSneakyPivot(setupBars);
+    const openingRange = analyzeOpeningRange(setupBars);
     renderSneakyPivot(sneakyPivot,state.sneakyPivotError);
+    renderOpeningRange(openingRange);
     if (!bars || bars.length < 2) {
       ctx.fillStyle = '#8191a3'; ctx.font = '11px system-ui'; ctx.textAlign = 'center';
       ctx.fillText('Price history will appear here when data is available.', width / 2, height / 2);
@@ -1402,6 +1478,8 @@
     let max = Math.max.apply(null, bars.map(function (bar) { return Math.max(bar.high, bar.close); }));
     if (Number.isFinite(sneakyPivot.previousHigh)) max=Math.max(max,sneakyPivot.previousHigh);
     if (Number.isFinite(sneakyPivot.previousLow)) min=Math.min(min,sneakyPivot.previousLow);
+    if (Number.isFinite(openingRange.high)) max=Math.max(max,openingRange.high);
+    if (Number.isFinite(openingRange.low)) min=Math.min(min,openingRange.low);
     const spread = Math.max(max - min, max * .002, .01);
     min -= spread * .1; max += spread * .1;
     const x = function (index) { return pad.left + index / (bars.length - 1) * plotWidth; };
@@ -1481,7 +1559,13 @@
       if(sneakyPivot.sweep){let si=0;for(let k=1;k<bars.length;k+=1){if(Math.abs(bars[k].timestamp-sneakyPivot.sweep.timestamp)<Math.abs(bars[si].timestamp-sneakyPivot.sweep.timestamp))si=k;}if(Math.abs(bars[si].timestamp-sneakyPivot.sweep.timestamp)<30*60*1000){ctx.save();ctx.strokeStyle='#f1c46e';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x(si),y(sneakyPivot.sweep.low),5,0,Math.PI*2);ctx.stroke();ctx.fillStyle='#f1c46e';ctx.font='8px system-ui';ctx.textAlign='left';ctx.fillText('SNEAKY',Math.min(width-pad.right-42,x(si)+7),y(sneakyPivot.sweep.low)-8);ctx.restore();}}
     }
 
-    const last = bars[bars.length - 1];
+
+    if (Number.isFinite(openingRange.high) && Number.isFinite(openingRange.low)) {
+      [{value:openingRange.high,label:'OR HIGH'},{value:openingRange.low,label:'OR LOW'}].forEach(function(level,index){
+        const yy=y(level.value);ctx.save();ctx.strokeStyle=index===0?'#4fc9a5':'#e6a45f';ctx.lineWidth=1.5;ctx.setLineDash([6,4]);ctx.beginPath();ctx.moveTo(pad.left,yy);ctx.lineTo(width-pad.right,yy);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=index===0?'#69dfba':'#f0b77a';ctx.font='8px system-ui';ctx.textAlign='right';ctx.fillText(level.label,width-pad.right-3,yy-4);ctx.restore();
+      });
+    }
+\n    const last = bars[bars.length - 1];
     ctx.beginPath(); ctx.arc(x(bars.length - 1), y(last.close), 3.5, 0, Math.PI * 2); ctx.fillStyle = lineColor; ctx.fill();
     if (state.hoverIndex != null && bars[state.hoverIndex]) {
       const bar = bars[state.hoverIndex]; const hoverX = x(state.hoverIndex); const hoverY = y(bar.close);
