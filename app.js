@@ -227,11 +227,20 @@
   // can trigger upstream throttling and make every dashboard panel appear empty.
   const MAX_CONCURRENT_REQUESTS = 3;
   let activeRequests = 0;
+  let requestSequence = 0;
   const requestQueue = [];
 
-  function scheduleRequest(task) {
+  // Chart requests outrank bulk quote/scanner work so the primary graph never
+  // sits behind a large background queue.
+  function scheduleRequest(task, priority) {
     return new Promise(function (resolve, reject) {
-      requestQueue.push({ task: task, resolve: resolve, reject: reject });
+      requestQueue.push({
+        task: task, resolve: resolve, reject: reject,
+        priority: Number(priority) || 0, sequence: requestSequence++
+      });
+      requestQueue.sort(function (a, b) {
+        return b.priority - a.priority || a.sequence - b.sequence;
+      });
       drainRequestQueue();
     });
   }
@@ -251,7 +260,7 @@
     return new Promise(function (resolve) { setTimeout(resolve, milliseconds); });
   }
 
-  async function fetchJson(url) {
+  async function fetchJson(url, priority) {
     return scheduleRequest(async function () {
       let lastError;
       for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -290,7 +299,7 @@
         throw new Error('Market data request timed out after 20 seconds. The data relay or provider may be unavailable.');
       }
       throw lastError || new Error('Market data request failed.');
-    });
+    }, priority);
   }
 
   function formatNewsAge(timestamp) {
@@ -345,7 +354,7 @@
       try {
         const url = API_ROOT + '/v1/finance/search?q=' + encodeURIComponent(symbol) +
           '&newsCount=10&quotesCount=0';
-        const data = await fetchJson(url);
+        const data = await fetchJson(url, priority);
         const items = (Array.isArray(data.news) ? data.news : []).map(function (item) {
           const rawTime = Number(item.providerPublishTime);
           const link = item.link || (item.canonicalUrl && item.canonicalUrl.url);
@@ -375,7 +384,7 @@
     return request;
   }
 
-  async function getChart(symbol, range, interval) {
+  async function getChart(symbol, range, interval, priority) {
     const key = symbol + '|' + range + '|' + interval;
     const now = Date.now();
     const cached = state.chartDataCache[key];
@@ -1248,30 +1257,67 @@
   }
 
   async function loadChart() {
-    const token=++state.chartToken,config=RANGES[state.range];
-    $('#chart-loading').hidden=false;
-    $('#chart-loading').innerHTML='<span class="loader"></span><span>Loading '+escapeHtml(config.label)+'…</span>';
-    state.hoverIndex=null;$('#chart-tooltip').hidden=true;
-    state.sneakyPivotError=null;state.sneakyPivotBars=[];
+    const token = ++state.chartToken;
+    const symbol = state.selected;
+    const rangeKey = state.range;
+    const config = RANGES[rangeKey];
+    const loading = $('#chart-loading');
+    loading.hidden = false;
+    loading.innerHTML = '<span class="loader"></span><span>Loading ' + escapeHtml(config.label) + '…</span>';
+    state.hoverIndex = null;
+    $('#chart-tooltip').hidden = true;
+    state.sneakyPivotError = null;
+    state.sneakyPivotBars = [];
+    state.chartAnalysis = null;
+
     try {
-      const payload=await getChart(state.selected,config.range,config.interval);
-      if(token!==state.chartToken)return;
-      state.chartMeta=payload.meta;state.chartBars=prepareChartBars(payload.bars,state.range);state.chartAnalysis=null;
-      try {
-        const setupPayload=state.range==='5d'?payload:await getChart(state.selected,'5d','5m');
-        if(token!==state.chartToken)return;
-        state.sneakyPivotBars=prepareChartBars(setupPayload.bars,'5d');state.chartAnalysis=null;
-        if(state.sneakyPivotBars.length<20)state.sneakyPivotError='The market-data feed returned only '+state.sneakyPivotBars.length+' usable five-minute bars. The scanner needs at least 20 bars across two regular sessions.';
-      } catch(setupError) {
-        state.sneakyPivotError='Five-day setup data request failed: '+(setupError.message||'Unknown market-data error');
+      // Fetch and paint the selected timeframe first. Setup indicators are
+      // secondary and must never hold the entire price chart behind the queue.
+      const payload = await getChart(symbol, config.range, config.interval, 100);
+      if (token !== state.chartToken) return;
+
+      state.chartMeta = payload.meta;
+      state.chartBars = prepareChartBars(payload.bars, rangeKey);
+      $('#chart-source').textContent = config.label;
+      if (state.chartBars.length >= 2) {
+        loading.hidden = true;
+      } else {
+        loading.hidden = false;
+        loading.innerHTML = '<span>No trading bars were returned for this range.</span>';
       }
-      $('#chart-source').textContent=config.label;$('#chart-loading').hidden=true;
-      if(!state.chartBars.length){$('#chart-loading').hidden=false;$('#chart-loading').innerHTML='<span>No trading bars were returned for this range.</span>';}
-      drawChart();updateMarketClock(payload.meta);
-    } catch(error) {
-      if(token!==state.chartToken)return;
-      state.chartBars=[];state.sneakyPivotBars=[];state.chartAnalysis=null;state.sneakyPivotError=error.message||'Could not load chart data.';
-      $('#chart-loading').hidden=false;$('#chart-loading').innerHTML='<span>'+escapeHtml(error.message||'Could not load chart data.')+'</span>';
+      drawChart();
+      updateMarketClock(payload.meta);
+
+      // Load five-minute setup data in the background. It only updates the
+      // overlays/scanners; the main chart is already visible and usable.
+      const setupRequest = rangeKey === '5d'
+        ? Promise.resolve(payload)
+        : getChart(symbol, '5d', '5m', 50);
+      setupRequest.then(function (setupPayload) {
+        if (token !== state.chartToken) return;
+        state.sneakyPivotBars = prepareChartBars(setupPayload.bars, '5d');
+        state.sneakyPivotError = state.sneakyPivotBars.length < 20
+          ? 'The market-data feed returned only ' + state.sneakyPivotBars.length +
+            ' usable five-minute bars. The scanner needs at least 20 bars across two regular sessions.'
+          : null;
+        state.chartAnalysis = null;
+        drawChart();
+      }).catch(function (setupError) {
+        if (token !== state.chartToken) return;
+        state.sneakyPivotBars = [];
+        state.sneakyPivotError = 'Five-day setup data request failed: ' +
+          (setupError.message || 'Unknown market-data error');
+        state.chartAnalysis = null;
+        drawChart();
+      });
+    } catch (error) {
+      if (token !== state.chartToken) return;
+      state.chartBars = [];
+      state.sneakyPivotBars = [];
+      state.chartAnalysis = null;
+      state.sneakyPivotError = error.message || 'Could not load chart data.';
+      loading.hidden = false;
+      loading.innerHTML = '<span>' + escapeHtml(error.message || 'Could not load chart data.') + '</span>';
       drawChart();
     }
   }
