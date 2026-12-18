@@ -1219,6 +1219,105 @@
     return markers;
   }
 
+
+  function detectTrendlines(bars) {
+    if (!bars || bars.length < 18) return { support: null, resistance: null, signal: 'Not enough chart history', detail: 'Load a longer timeframe to identify three confirmed swing points.' };
+    const windowSize = Math.max(2, Math.min(5, Math.floor(bars.length / 35)));
+    const pivots = { low: [], high: [] };
+    for (let i = windowSize; i < bars.length - windowSize; i += 1) {
+      let isLow = true, isHigh = true;
+      for (let j = i - windowSize; j <= i + windowSize; j += 1) {
+        if (j === i) continue;
+        if (bars[j].low <= bars[i].low) isLow = false;
+        if (bars[j].high >= bars[i].high) isHigh = false;
+      }
+      if (isLow) pivots.low.push({ index: i, value: bars[i].low });
+      if (isHigh) pivots.high.push({ index: i, value: bars[i].high });
+    }
+    const prices = bars.slice(-Math.min(40, bars.length));
+    const avgRange = prices.reduce(function (sum, bar) { return sum + Math.max(0, bar.high - bar.low); }, 0) / prices.length;
+    const avgPrice = prices.reduce(function (sum, bar) { return sum + bar.close; }, 0) / prices.length;
+    const tolerance = Math.max(avgRange * 0.65, avgPrice * 0.0025);
+    function bestLine(points, direction) {
+      let best = null;
+      for (let a = 0; a < points.length - 2; a += 1) {
+        for (let b = a + 1; b < points.length - 1; b += 1) {
+          const slope = (points[b].value - points[a].value) / (points[b].index - points[a].index);
+          if ((direction === 'up' && slope <= 0) || (direction === 'down' && slope >= 0)) continue;
+          const intercept = points[a].value - slope * points[a].index;
+          const touches = points.filter(function (point) {
+            return Math.abs(point.value - (slope * point.index + intercept)) <= tolerance;
+          });
+          if (touches.length < 3) continue;
+          const line = { slope: slope, intercept: intercept, touches: touches, tolerance: tolerance };
+          const score = touches.length * 100 + touches[touches.length - 1].index;
+          if (!best || score > best.score) best = Object.assign({ score: score }, line);
+        }
+      }
+      if (!best) return null;
+      const xs = best.touches.map(function (point) { return point.index; });
+      const ys = best.touches.map(function (point) { return point.value; });
+      const meanX = xs.reduce(function (s, v) { return s + v; }, 0) / xs.length;
+      const meanY = ys.reduce(function (s, v) { return s + v; }, 0) / ys.length;
+      let numerator = 0, denominator = 0;
+      xs.forEach(function (value, index) { numerator += (value - meanX) * (ys[index] - meanY); denominator += Math.pow(value - meanX, 2); });
+      best.slope = denominator ? numerator / denominator : best.slope;
+      best.intercept = meanY - best.slope * meanX;
+      best.startIndex = best.touches[0].index;
+      best.endIndex = bars.length - 1;
+      best.valueAt = function (index) { return best.slope * index + best.intercept; };
+      return best;
+    }
+    const support = bestLine(pivots.low, 'up');
+    const resistance = bestLine(pivots.high, 'down');
+    const line = support || resistance;
+    if (!line) return { support: null, resistance: null, signal: 'No confirmed trendline', detail: 'The chart does not currently contain three aligned swing highs or lows. Try another timeframe.' };
+    const active = support || resistance;
+    const last = bars[bars.length - 1], previous = bars[bars.length - 2];
+    const lineNow = active.valueAt(bars.length - 1);
+    const linePrev = active.valueAt(bars.length - 2);
+    const near = Math.abs(last.close - lineNow) <= tolerance * 1.6 || Math.abs(last.low - lineNow) <= tolerance * 1.6 || Math.abs(last.high - lineNow) <= tolerance * 1.6;
+    let signal = 'Trendline intact · wait';
+    let detail = (support ? 'Rising support' : 'Falling resistance') + ' has ' + active.touches.length + ' swing-point touches. Wait for a candle close and follow-through.';
+    if (support) {
+      if (previous.close < linePrev - tolerance && last.close > lineNow + tolerance * 0.25) {
+        signal = 'Possible false breakdown';
+        detail = 'Price moved back above rising support after trading below it. Wait for another confirming close.';
+      } else if (last.close < lineNow - tolerance && previous.close < linePrev - tolerance) {
+        signal = 'Support breakdown confirmed';
+        detail = 'Two consecutive closes are below rising support. The prior uptrend may be weakening.';
+      } else if (near && last.close > last.open && last.close > lineNow) {
+        signal = 'Support rejection · confirmation forming';
+        detail = 'Price tested rising support and closed bullish above it. Look for follow-through; this is not an automatic buy.';
+      }
+    } else {
+      if (previous.close > linePrev + tolerance && last.close < lineNow - tolerance * 0.25) {
+        signal = 'Possible false breakout';
+        detail = 'Price moved back below falling resistance after trading above it. Wait for another confirming close.';
+      } else if (last.close > lineNow + tolerance && previous.close > linePrev + tolerance) {
+        signal = 'Resistance breakout confirmed';
+        detail = 'Two consecutive closes are above falling resistance. Watch for a retest before treating it as support.';
+      } else if (near && last.close < last.open && last.close < lineNow) {
+        signal = 'Resistance rejection · confirmation forming';
+        detail = 'Price tested falling resistance and closed bearish below it. Look for follow-through; this is not an automatic short.';
+      }
+    }
+    return { support: support, resistance: resistance, signal: signal, detail: detail };
+  }
+
+  function renderTrendlineAnalysis(analysis) {
+    const signal = $('#trendline-signal');
+    const detail = $('#trendline-detail');
+    const touches = $('#trendline-touches');
+    if (!signal || !detail || !touches) return;
+    signal.textContent = analysis.signal;
+    signal.className = 'trendline-signal ' + (/confirmed|rejection/.test(analysis.signal.toLowerCase()) ? 'active' : 'wait');
+    detail.textContent = analysis.detail;
+    const active = analysis.support || analysis.resistance;
+    touches.textContent = active ? active.touches.length + ' confirmed swing touches · ' +
+      (analysis.support ? 'rising support' : 'falling resistance') : '3 touches required';
+  }
+
   function drawChart() {
     const canvas = $('#price-chart');
     if (!canvas) return;
@@ -1290,6 +1389,29 @@
     ctx.beginPath();
     bars.forEach(function (bar, index) { if (index === 0) ctx.moveTo(x(index), y(bar.close)); else ctx.lineTo(x(index), y(bar.close)); });
     ctx.strokeStyle = lineColor; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke();
+
+    const trendlines = detectTrendlines(bars);
+    renderTrendlineAnalysis(trendlines);
+    [trendlines.support, trendlines.resistance].filter(Boolean).forEach(function (trendline, lineIndex) {
+      const start = Math.max(0, trendline.startIndex);
+      const end = bars.length - 1;
+      ctx.save();
+      ctx.strokeStyle = lineIndex === 0 && trendlines.support ? '#48cda4' : '#e7ad69';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      ctx.moveTo(x(start), y(trendline.valueAt(start)));
+      ctx.lineTo(x(end), y(trendline.valueAt(end)));
+      ctx.stroke();
+      ctx.setLineDash([]);
+      trendline.touches.forEach(function (point) {
+        ctx.beginPath(); ctx.arc(x(point.index), y(point.value), 3.5, 0, Math.PI * 2);
+        ctx.fillStyle = lineIndex === 0 && trendlines.support ? '#48cda4' : '#e7ad69';
+        ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = '#14202b'; ctx.stroke();
+      });
+      ctx.restore();
+    });
+
     const last = bars[bars.length - 1];
     ctx.beginPath(); ctx.arc(x(bars.length - 1), y(last.close), 3.5, 0, Math.PI * 2); ctx.fillStyle = lineColor; ctx.fill();
     if (state.hoverIndex != null && bars[state.hoverIndex]) {
