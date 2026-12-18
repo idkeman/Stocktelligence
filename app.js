@@ -1472,7 +1472,12 @@
     const bars = state.chartBars;
     const setupBars = state.sneakyPivotBars && state.sneakyPivotBars.length ? state.sneakyPivotBars : bars;
     const sneakyPivot = analyzeSneakyPivot(setupBars);
-    const openingRange = analyzeOpeningRange(setupBars);
+    const openingRange = state.sneakyPivotBars && state.sneakyPivotBars.length
+      ? analyzeOpeningRange(state.sneakyPivotBars)
+      : {
+          status: state.sneakyPivotError ? 'Opening-range data unavailable' : 'Waiting for intraday data',
+          detail: state.sneakyPivotError || 'Waiting for five-minute intraday history. The opening-range scanner needs five-minute candles.'
+        };
     renderSneakyPivot(sneakyPivot,state.sneakyPivotError);
     renderOpeningRange(openingRange);
     if (!bars || bars.length < 2) {
