@@ -3395,3 +3395,15 @@ button.low-opportunity-row:hover{background:rgba(100,140,180,.09)}
 .trendline-key i{display:inline-block;width:18px;border-top:2px dashed #48cda4}
 .trendline-key .trendline-resistance-key{border-color:#e7ad69}
 .trendline-analysis>small{display:block;color:#718397;font-size:8px;line-height:1.5}
+
+/* Sneaky pivot / previous-session liquidity sweep setup */
+.sneaky-pivot-panel{margin:10px 0 14px;padding:13px 14px;border:1px solid rgba(184,121,239,.22);border-radius:10px;background:rgba(28,23,42,.48)}
+.sneaky-pivot-panel h3{margin:3px 0 0;font-size:13px;color:#dce7f1}
+.sneaky-pivot-panel>p{margin:6px 0 9px;color:#9aabbd;font-size:10px;line-height:1.5}
+.sneaky-pivot-panel>small{display:block;margin-top:8px;color:#718397;font-size:8px;line-height:1.55}
+.sneaky-pivot-levels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.sneaky-pivot-levels>div{display:flex;flex-direction:column;gap:4px;min-width:0;padding:8px;border:1px solid #344052;border-radius:7px;background:#111b28}
+.sneaky-pivot-levels small{color:#8495a8;font-size:7px;font-weight:800;letter-spacing:.04em}
+.sneaky-pivot-levels strong{color:#e3d1fa;font-size:11px;font-variant-numeric:tabular-nums}
+.sneaky-level-note{color:#8495a8;font-size:9px}
+@media(max-width:600px){.sneaky-pivot-levels{grid-template-columns:repeat(2,minmax(0,1fr))}}
