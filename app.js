@@ -24,7 +24,7 @@
   const state = {
     selected: 'AAPL', range: '1d', chartType: loadChartType(), chartLines: loadChartLines(), watchlist: loadWatchlist(),
     chartZoom: loadChartZoom(), chartPan: 0.5, quotes: Object.create(null), quoteErrors: Object.create(null), tickerPulseSymbols: loadTickerPulseSymbols(),
-    chartBars: [], chartMeta: null, sneakyPivotBars: [], sneakyPivotError: null, chartAnalysis: null, chartDrawQueued: false, chartHoverQueued: false, spikeSamples: [], plummetSamples: [],
+    chartBars: [], chartMeta: null, sneakyPivotBars: [], sneakyPivotError: null, chartAnalysis: null, chartDrawQueued: false, chartHoverQueued: false, chartDataCache: Object.create(null), chartDataPromises: Object.create(null), spikeRefreshInFlight: false, spikeSamples: [], plummetSamples: [],
     spikeCache: Object.create(null), spikePromises: Object.create(null), longTermCache: Object.create(null), longTermPromises: Object.create(null), chartToken: 0, searchToken: 0,
     searchTimer: null, refreshTimer: null, chartRefreshTimer: null, spikeRefreshTimer: null, longTermRefreshTimer: null, toastTimer: null,
     quoteRefreshInFlight: false,
@@ -376,30 +376,52 @@
   }
 
   async function getChart(symbol, range, interval) {
-    const url = API_ROOT + '/v8/finance/chart/' + encodeURIComponent(symbol) +
-      '?range=' + encodeURIComponent(range) + '&interval=' + encodeURIComponent(interval) +
-      '&includePrePost=false&events=div%2Csplits';
-    const data = await fetchJson(url);
-    const result = data && data.chart && data.chart.result && data.chart.result[0];
-    if (!result) throw new Error('No chart data returned for ' + symbol + '. Check the ticker and try again.');
-    const quote = result.indicators && result.indicators.quote && result.indicators.quote[0];
-    const timestamps = result.timestamp || [];
-    const bars = [];
-    if (quote) {
-      timestamps.forEach(function (timestamp, index) {
-        const close = quote.close && quote.close[index];
-        if (close == null || !Number.isFinite(Number(close))) return;
-        bars.push({
-          timestamp: Number(timestamp) * 1000,
-          open: quote.open && quote.open[index] != null ? Number(quote.open[index]) : Number(close),
-          high: quote.high && quote.high[index] != null ? Number(quote.high[index]) : Number(close),
-          low: quote.low && quote.low[index] != null ? Number(quote.low[index]) : Number(close),
-          close: Number(close),
-          volume: quote.volume && quote.volume[index] != null ? Number(quote.volume[index]) : 0
+    const key = symbol + '|' + range + '|' + interval;
+    const now = Date.now();
+    const cached = state.chartDataCache[key];
+    if (cached && cached.expiresAt > now) return cached.data;
+    if (state.chartDataPromises[key]) return state.chartDataPromises[key];
+
+    const request = (async function () {
+      const url = API_ROOT + '/v8/finance/chart/' + encodeURIComponent(symbol) +
+        '?range=' + encodeURIComponent(range) + '&interval=' + encodeURIComponent(interval) +
+        '&includePrePost=false&events=div%2Csplits';
+      const data = await fetchJson(url);
+      const result = data && data.chart && data.chart.result && data.chart.result[0];
+      if (!result) throw new Error('No chart data returned for ' + symbol + '. Check the ticker and try again.');
+      const quote = result.indicators && result.indicators.quote && result.indicators.quote[0];
+      const timestamps = result.timestamp || [];
+      const bars = [];
+      if (quote) {
+        timestamps.forEach(function (timestamp, index) {
+          const close = quote.close && quote.close[index];
+          if (close == null || !Number.isFinite(Number(close))) return;
+          bars.push({
+            timestamp: Number(timestamp) * 1000,
+            open: quote.open && quote.open[index] != null ? Number(quote.open[index]) : Number(close),
+            high: quote.high && quote.high[index] != null ? Number(quote.high[index]) : Number(close),
+            low: quote.low && quote.low[index] != null ? Number(quote.low[index]) : Number(close),
+            close: Number(close),
+            volume: quote.volume && quote.volume[index] != null ? Number(quote.volume[index]) : 0
+          });
         });
-      });
-    }
-    return { meta: result.meta || {}, bars: bars };
+      }
+      const output = { meta: result.meta || {}, bars: bars };
+      const ttl = range === '10y' ? 24 * 60 * 60 * 1000 :
+        range === '1d' ? 20 * 1000 :
+        (range === '1mo' && interval === '5m') ? 5 * 60 * 1000 :
+        60 * 1000;
+      state.chartDataCache[key] = { data: output, expiresAt: Date.now() + ttl, savedAt: Date.now() };
+      const keys = Object.keys(state.chartDataCache);
+      if (keys.length > 70) {
+        keys.sort(function (a, b) { return state.chartDataCache[a].savedAt - state.chartDataCache[b].savedAt; });
+        keys.slice(0, keys.length - 70).forEach(function (oldKey) { delete state.chartDataCache[oldKey]; });
+      }
+      return output;
+    })();
+    state.chartDataPromises[key] = request;
+    try { return await request; }
+    finally { if (state.chartDataPromises[key] === request) delete state.chartDataPromises[key]; }
   }
 
   function normalizeQuote(symbol, payload) {
@@ -1551,7 +1573,7 @@
       };
       renderSneakyPivot(state.chartAnalysis.sneakyPivot, state.sneakyPivotError);
       renderOpeningRange(state.chartAnalysis.openingRange);
-      if (state.chartAnalysis.trendlines) renderTrendlineAnalysis(state.chartAnalysis.trendlines);
+      renderTrendlineAnalysis(state.chartAnalysis.trendlines || { support: null, resistance: null, signal: 'Trendline unavailable', detail: 'Load chart history to calculate trendlines.' });
     }
     const sneakyPivot = state.chartAnalysis.sneakyPivot;
     const openingRange = state.chartAnalysis.openingRange;
@@ -1568,8 +1590,12 @@
     const visibleStart = Math.max(0, Math.floor((pan - 0.5 / zoom) * (bars.length - 1)));
     const visibleEnd = Math.min(bars.length - 1, Math.ceil((pan + 0.5 / zoom) * (bars.length - 1)));
     const visibleBars = bars.slice(visibleStart, visibleEnd + 1);
-    let min = Math.min.apply(null, visibleBars.map(function (bar) { return Math.min(bar.low, bar.close); }));
-    let max = Math.max.apply(null, visibleBars.map(function (bar) { return Math.max(bar.high, bar.close); }));
+    let min = Infinity, max = -Infinity;
+    for (let i = 0; i < visibleBars.length; i += 1) {
+      const bar = visibleBars[i];
+      min = Math.min(min, bar.low, bar.close);
+      max = Math.max(max, bar.high, bar.close);
+    }
     if (state.chartLines.previous !== false && Number.isFinite(sneakyPivot.previousHigh)) max=Math.max(max,sneakyPivot.previousHigh);
     if (state.chartLines.previous !== false && Number.isFinite(sneakyPivot.previousLow)) min=Math.min(min,sneakyPivot.previousLow);
     if (state.chartLines.opening !== false && Number.isFinite(openingRange.high)) max=Math.max(max,openingRange.high);
@@ -1911,8 +1937,10 @@
   }
 
   async function refreshSpikePatterns() {
+    if (state.spikeRefreshInFlight || document.hidden) return;
+    state.spikeRefreshInFlight = true;
     const symbols = state.watchlist.slice();
-    await Promise.all(symbols.map(function (symbol) { return getSpikeSamples(symbol); }));
+    try { await Promise.all(symbols.map(function (symbol) { return getSpikeSamples(symbol); }));
     renderWatchlist();
     renderSelectedActionSignal();
     refreshLongTermHistory(false);
@@ -1921,6 +1949,7 @@
       state.plummetSamples = state.spikeCache[state.selected].plummetSamples || [];
       if (!state.spikeCache[state.selected].unavailable) renderSpikeAnalysis();
     }
+    } finally { state.spikeRefreshInFlight = false; }
   }
 
   async function loadSelectedInstrument() {
@@ -1950,7 +1979,7 @@
       if (state.watchlist.length >= 15) state.watchlist.shift();
       state.watchlist.push(symbol); saveWatchlist();
     }
-    renderWatchlist(); renderFluctuationLeaders(); renderTickerStrip(); loadSelectedInstrument(); refreshQuotes(); refreshSpikePatterns(); refreshLongTermHistory(false);
+    renderWatchlist(); renderFluctuationLeaders(); renderTickerStrip(); loadSelectedInstrument(); refreshQuotes(); refreshSpikePatterns();
     document.querySelectorAll('[data-nav]').forEach(function (item) {
       item.classList.toggle('active', item.dataset.nav === 'market');
     });
@@ -2769,12 +2798,13 @@
       const normalized = ((localX / chartWidth - 0.5) / zoom) + (state.chartPan == null ? 0.5 : state.chartPan);
       const index = Math.max(0, Math.min(state.chartBars.length - 1,
         Math.round(normalized * (state.chartBars.length - 1))));
-      if (state.hoverIndex === index || state.chartHoverQueued) return;
+      if (state.hoverIndex === index) return;
       state.hoverIndex = index;
+      if (state.chartHoverQueued) return;
       state.chartHoverQueued = true;
       requestAnimationFrame(function () {
         state.chartHoverQueued = false;
-        if (state.hoverIndex === index) { showChartTooltip(index); scheduleChartDraw(); }
+        if (state.hoverIndex != null) { showChartTooltip(state.hoverIndex); scheduleChartDraw(); }
       });
     });
     canvas.addEventListener('wheel', function (event) {
@@ -2840,10 +2870,10 @@
     }, 30000);
     state.chartRefreshTimer = setInterval(function () {
       if (!document.hidden) runBackgroundTask('chart refresh', loadChart);
-    }, 30000);
+    }, 60000);
     state.spikeRefreshTimer = setInterval(function () {
       if (!document.hidden) runBackgroundTask('intraday refresh', refreshSpikePatterns);
-    }, 5 * 60 * 1000);
+    }, 10 * 60 * 1000);
     state.longTermRefreshTimer = setInterval(function () {
       if (!document.hidden) runBackgroundTask('long-term refresh', function () {
         return refreshLongTermHistory(true);
@@ -2853,22 +2883,22 @@
       if (!document.hidden) runBackgroundTask('company news refresh', function () {
         return loadCompanyNews(true);
       });
-    }, 5 * 60 * 1000);
+    }, 10 * 60 * 1000);
     state.marketScanTimer = setInterval(function () {
       if (!document.hidden) runBackgroundTask('market scan refresh', function () {
         return loadMarketFluctuationLeaders(true);
       });
-    }, 5 * 60 * 1000);
+    }, 10 * 60 * 1000);
     state.lowOpportunityTimer = setInterval(function () {
       if (!document.hidden) runBackgroundTask('daily low opportunity scan', function () {
         return loadLowOpportunities(true);
       });
-    }, 5 * 60 * 1000);
+    }, 15 * 60 * 1000);
     state.marketCatalystTimer = setInterval(function () {
       if (!document.hidden) runBackgroundTask('market news refresh', function () {
         return loadMarketCatalysts(true);
       });
-    }, 5 * 60 * 1000);
+    }, 10 * 60 * 1000);
   }
 
   async function init() {
