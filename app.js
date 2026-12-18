@@ -19,6 +19,7 @@
     AMD: 'Advanced Micro Devices, Inc.', INTC: 'Intel Corporation', JPM: 'JPMorgan Chase & Co.',
     SPY: 'SPDR S&P 500 ETF', QQQ: 'Invesco QQQ Trust', PLTR: 'Palantir Technologies Inc.'
   };
+  const DEFAULT_CHART_LINES = { price: true, support: true, resistance: true, previous: true, opening: true, marketOpen: true, sweep: true };
   const $ = function (selector) { return document.querySelector(selector); };
   const state = {
     selected: 'AAPL', range: '1d', chartType: loadChartType(), chartLines: loadChartLines(), watchlist: loadWatchlist(),
@@ -36,7 +37,6 @@
   };
 
 
-  const DEFAULT_CHART_LINES = { price: true, support: true, resistance: true, previous: true, opening: true, marketOpen: true, sweep: true };
   function loadChartType() {
     try { return localStorage.getItem('stocktelligence-chart-type') === 'candles' ? 'candles' : 'line'; }
     catch (error) { return 'line'; }
