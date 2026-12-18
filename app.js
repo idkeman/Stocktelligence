@@ -1357,7 +1357,7 @@
     const target=direction==='bullish'?previousHigh:previousLow;
     const risk=Math.abs(entry-stop), reward=direction==='bullish'?target-entry:entry-target;
     return {status:trigger?(direction==='bullish'?'Bullish pivot confirmed':'Bearish pivot confirmed'):(direction==='bullish'?'Bullish reclaim — wait for trigger':'Bearish reclaim — wait for trigger'),
-      detail:trigger?'Price swept the previous-day '+(direction==='bullish'?'low':'high'), closed back inside the prior range, and a later bar crossed the sweep candle trigger. The prior opposite extreme is a reference target, not a forecast.':'A candle swept the previous-day '+(direction==='bullish'?'low':'high')+' and closed back inside the prior range. Wait for price to break the sweep candle '+(direction==='bullish'?'high':'low')+'; the reclaim alone is not the entry trigger.',
+      detail:trigger?('Price swept the previous-day '+(direction==='bullish'?'low':'high')+', closed back inside the prior range, and a later bar crossed the sweep candle trigger. The prior opposite extreme is a reference target, not a forecast.'):'A candle swept the previous-day '+(direction==='bullish'?'low':'high')+' and closed back inside the prior range. Wait for price to break the sweep candle '+(direction==='bullish'?'high':'low')+'; the reclaim alone is not the entry trigger.',
       previousHigh:previousHigh,previousLow:previousLow,sessionKey:sessionKey,priorKey:priorKey,sweep:sweep,direction:direction,trigger:trigger||null,
       entry:entry,stop:stop,target:target,riskReward:risk>0?reward/risk:NaN,ready:true};
   }
